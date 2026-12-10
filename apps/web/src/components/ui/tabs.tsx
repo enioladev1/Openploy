@@ -22,7 +22,7 @@ function TabsList<T extends object>({ className, ...props }: TabListProps<T>) {
     <TabList
       data-slot="tabs-list"
       className={cn(
-        "inline-flex max-w-full shrink-0 items-center gap-1 self-center overflow-x-auto rounded-full border border-border bg-muted p-1",
+        "inline-flex max-w-full shrink-0 items-center gap-1 self-center overflow-x-auto rounded-4xl border border-border bg-muted p-1",
         className
       )}
       {...props}
@@ -35,7 +35,7 @@ function TabsTrigger({ className, ...props }: TabProps) {
     <Tab
       data-slot="tabs-trigger"
       className={cn(
-        "relative flex h-8 shrink-0 cursor-pointer items-center rounded-full px-4 text-sm font-medium text-muted-foreground outline-none transition-colors select-none hover:text-foreground data-[selected]:bg-background data-[selected]:text-foreground data-[selected]:shadow-sm data-[focus-visible]:ring-3 data-[focus-visible]:ring-ring/30 data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+        "relative flex h-8 shrink-0 cursor-pointer items-center rounded-2xl px-4 text-sm font-medium text-muted-foreground outline-none transition-colors select-none hover:text-foreground data-[selected]:bg-background data-[selected]:text-foreground data-[selected]:shadow-sm data-[focus-visible]:ring-3 data-[focus-visible]:ring-ring/30 data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
         className
       )}
       {...props}

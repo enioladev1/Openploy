@@ -2,6 +2,7 @@
 
 import { HugeiconsIcon } from "@hugeicons/react";
 import { CloudUploadIcon, PlayIcon, ReloadIcon, StopIcon } from "@hugeicons/core-free-icons";
+import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { trpc } from "@/app/providers";
 import { StatusBadge } from "@/components/status-badge";
@@ -25,6 +26,8 @@ interface ServiceLifecycleControlsProps {
  */
 export function ServiceLifecycleControls({ serviceId, initialRuntimeStatus, serviceType }: ServiceLifecycleControlsProps) {
   const utils = trpc.useUtils();
+  const router = useRouter();
+  const pathname = usePathname();
   const service = trpc.services.get.useQuery({ id: serviceId }, { refetchInterval: 4000 });
   // isDeploying always wins over runtimeStatus - that column only updates
   // once a deploy finishes, so mid-deploy it's still "unknown" (first-ever
@@ -58,6 +61,9 @@ export function ServiceLifecycleControls({ serviceId, initialRuntimeStatus, serv
     onSuccess: () => {
       toast.success("Deployment started");
       void utils.deployments.list.invalidate({ serviceId });
+      // Same ?tab= URL the service views' own tab bar writes - lands the user
+      // on the new deployment's live build log instead of leaving them guessing.
+      router.replace(`${pathname}?tab=deployments`, { scroll: false });
     },
     onError: (err) => toast.error(err.message),
   });

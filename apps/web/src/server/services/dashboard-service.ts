@@ -1,7 +1,8 @@
 import "server-only";
-import { and, count, countDistinct, desc, eq, sql } from "drizzle-orm";
-import { projects, services } from "@openploy/db";
+import { count, countDistinct, desc, eq, sql } from "drizzle-orm";
+import { composeServices, databaseServices, projects, services } from "@openploy/db";
 import { db } from "../db";
+import { getInFlightServiceIds } from "./in-flight-deployments";
 
 export async function getDashboardStats(organizationId: string) {
   const [row] = await db
@@ -30,11 +31,31 @@ export async function getDashboardStats(organizationId: string) {
   };
 }
 
-export async function getRunningContainers(organizationId: string) {
-  return db
-    .select({ id: services.id, name: services.name, since: services.runtimeStatusChangedAt })
+/**
+ * Every service in the org with what the dashboard's health strip and list
+ * need: its project, icon inputs (engine/templateId), runtime status, and
+ * whether a deploy is in flight right now (runtimeStatus can't show that).
+ */
+export async function getServiceOverview(organizationId: string) {
+  const rows = await db
+    .select({
+      id: services.id,
+      name: services.name,
+      type: services.type,
+      runtimeStatus: services.runtimeStatus,
+      runtimeStatusChangedAt: services.runtimeStatusChangedAt,
+      projectId: projects.id,
+      projectName: projects.name,
+      engine: databaseServices.engine,
+      templateId: composeServices.templateId,
+    })
     .from(services)
     .innerJoin(projects, eq(services.projectId, projects.id))
-    .where(and(eq(projects.organizationId, organizationId), eq(services.runtimeStatus, "running")))
+    .leftJoin(databaseServices, eq(databaseServices.serviceId, services.id))
+    .leftJoin(composeServices, eq(composeServices.serviceId, services.id))
+    .where(eq(projects.organizationId, organizationId))
     .orderBy(desc(services.runtimeStatusChangedAt));
+
+  const inFlightServiceIds = await getInFlightServiceIds(rows.map((row) => row.id));
+  return rows.map((row) => ({ ...row, isDeploying: inFlightServiceIds.has(row.id) }));
 }

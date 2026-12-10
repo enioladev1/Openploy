@@ -110,15 +110,15 @@ describe("deployTemplate", () => {
     });
   });
 
-  it("sets phpMyAdmin's DB connection env vars to blank strings for the user to fill in", async () => {
+  it("pre-fills phpMyAdmin's limits with the compose file's defaults", async () => {
     await deployTemplate("org-1", "user-1", { projectId: "project-1", templateId: "phpmyadmin" });
     expect(setEnvVarsBulkMock).toHaveBeenCalledWith("org-1", "user-1", {
       serviceId: "service-1",
       scope: "runtime",
       entries: [
-        { key: "PMA_HOST", value: "" },
-        { key: "PMA_USER", value: "" },
-        { key: "PMA_PASSWORD", value: "" },
+        { key: "UPLOAD_LIMIT", value: "64M" },
+        { key: "MEMORY_LIMIT", value: "256M" },
+        { key: "MAX_EXECUTION_TIME", value: "300" },
       ],
     });
   });
@@ -133,7 +133,7 @@ describe("deployTemplate", () => {
     expect(setComposeSourceMock).toHaveBeenCalledWith("org-1", {
       serviceId: "service-1",
       sourceType: "raw",
-      rawComposeContent: expect.stringContaining("phpmyadmin/phpmyadmin:5.2.1"),
+      rawComposeContent: expect.stringContaining("phpmyadmin/phpmyadmin:5.2.3"),
     });
     expect(setExposedInnerServiceMock).toHaveBeenCalledWith("service-1", "phpmyadmin");
   });

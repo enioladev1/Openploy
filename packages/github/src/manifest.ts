@@ -1,3 +1,29 @@
+// GitHub rejects App names over 34 characters, and a name must be unique
+// across all of GitHub - hence the random suffix, so two instances (or a
+// re-run setup) never collide on a plain "Openploy".
+const APP_NAME_MAX_LENGTH = 34;
+const APP_NAME_PREFIX = "Openploy";
+
+/**
+ * "Openploy-<first name>-<6 digits>", e.g. "Openploy-Eniola-482913". Only the
+ * first word of the user's name is used (people often enter a full name), with
+ * accents folded and anything outside [A-Za-z0-9-] dropped. Falls back to
+ * "Openploy-<6 digits>" when nothing usable is left.
+ */
+export function buildAppName(userName: string, randomDigits: string): string {
+  const firstName = (userName.trim().split(/\s+/)[0] ?? "")
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^A-Za-z0-9-]+/g, "")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+
+  const room = APP_NAME_MAX_LENGTH - APP_NAME_PREFIX.length - randomDigits.length - 2; // two "-" separators
+  const namePart = firstName.slice(0, room).replace(/-$/, "");
+
+  return namePart ? `${APP_NAME_PREFIX}-${namePart}-${randomDigits}` : `${APP_NAME_PREFIX}-${randomDigits}`;
+}
+
 export interface AppManifestConfig {
   /** Public base URL of this platform instance, e.g. https://paas.example.com */
   baseUrl: string;

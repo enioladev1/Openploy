@@ -39,10 +39,9 @@ async function uniqueServiceName(projectId: string, base: string): Promise<strin
 /**
  * One-click template deploy - creates and fully configures a compose service
  * (source, env vars, domain, exposed inner service) but deliberately does
- * NOT trigger a deployment. The user reviews what got filled in (especially
- * templates like phpMyAdmin, which needs its DB connection env vars filled
- * in by hand) and deploys manually when ready, same as any other compose
- * service - see deployments.trigger.
+ * NOT trigger a deployment. The user reviews what got filled in and deploys
+ * manually when ready, same as any other compose service - see
+ * deployments.trigger.
  */
 export async function deployTemplate(organizationId: string, userId: string, input: DeployTemplateInput) {
   const project = await getOrgScopedProject(db, organizationId, input.projectId);

@@ -1,7 +1,9 @@
 import "server-only";
+import { randomInt } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import {
   buildAppManifest,
+  buildAppName,
   exchangeManifestCode,
   getFileContent,
   getInstallationInfo,
@@ -10,13 +12,19 @@ import {
   resolveInstallationToken,
 } from "@openploy/github";
 import { decryptSecret, encryptSecret } from "@openploy/crypto";
-import { githubApps, githubInstallations } from "@openploy/db";
+import { githubApps, githubInstallations, users } from "@openploy/db";
 import { getEffectiveBaseUrl } from "../base-url";
 import { db } from "../db";
 import { ForbiddenError, NotFoundError } from "../errors";
 
-export async function buildManifestForSetup() {
-  return buildAppManifest({ baseUrl: await getEffectiveBaseUrl(), name: "Openploy" });
+/** Names the App after the owner setting it up, e.g. "Openploy-Eniola-482913" - see buildAppName. */
+export async function buildManifestForSetup(userId: string) {
+  const user = await db.query.users.findFirst({ where: eq(users.id, userId), columns: { name: true } });
+  const randomDigits = randomInt(0, 1_000_000).toString().padStart(6, "0");
+  return buildAppManifest({
+    baseUrl: await getEffectiveBaseUrl(),
+    name: buildAppName(user?.name ?? "", randomDigits),
+  });
 }
 
 /**

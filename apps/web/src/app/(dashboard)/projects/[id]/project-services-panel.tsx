@@ -166,14 +166,14 @@ function ServiceGraphNode({ data }: NodeProps<Node<ServiceNodeData>>) {
               href={`${domain.isIssued ? "https" : "http"}://${domain.host}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="nodrag truncate rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:border-foreground/30 hover:text-foreground"
+              className="nodrag truncate rounded-3xl border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:border-foreground/30 hover:text-foreground"
               title={domain.host}
             >
               {domain.host}
             </a>
           ))}
           {hiddenDomainCount > 0 && (
-            <span className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">+{hiddenDomainCount}</span>
+            <span className="rounded-3xl border border-border px-2 py-0.5 text-[11px] text-muted-foreground">+{hiddenDomainCount}</span>
           )}
         </div>
       )}

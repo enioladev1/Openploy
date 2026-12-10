@@ -18,7 +18,7 @@ export async function GET() {
   }
 
   const state = await issueOauthState(MANIFEST_STATE_COOKIE);
-  const manifest = await buildManifestForSetup();
+  const manifest = await buildManifestForSetup(auth.userId);
 
 
   const html = `<!doctype html>

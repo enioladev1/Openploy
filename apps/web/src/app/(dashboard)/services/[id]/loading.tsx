@@ -14,7 +14,7 @@ export default function ServiceDetailLoading() {
       </div>
 
       <div className="flex flex-col gap-6">
-        <Skeleton className="h-10 w-full max-w-md self-center rounded-full" />
+        <Skeleton className="h-10 w-full max-w-md self-center rounded-4xl" />
         <Card>
           <CardHeader>
             <Skeleton className="h-5 w-32" />

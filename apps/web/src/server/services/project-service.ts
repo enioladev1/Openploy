@@ -14,6 +14,7 @@ import {
 import type { CreateProjectInput, UpdateProjectInput } from "@openploy/shared";
 import { db } from "../db";
 import { ForbiddenError, NotFoundError } from "../errors";
+import { getInFlightServiceIds } from "./in-flight-deployments";
 
 export async function createProject(organizationId: string, userId: string, input: CreateProjectInput) {
   const [project] = await db
@@ -29,7 +30,7 @@ export async function createProject(organizationId: string, userId: string, inpu
   return project;
 }
 
-/** services is every service in the project, each carrying its engine (for databases) and templateId (for a compose service deployed from the template picker) - enough for the project card to render one icon per actual service, not just its type. */
+/** services is every service in the project, each carrying its engine (for databases) and templateId (for a compose service deployed from the template picker) - enough for the project card to render one icon per actual service, not just its type - plus runtimeStatus/isDeploying for the card's health strip. */
 export async function listProjects(organizationId: string) {
   const projectRows = await db
     .select({ ...getTableColumns(projects), serviceCount: count(services.id) })
@@ -45,17 +46,22 @@ export async function listProjects(organizationId: string) {
     .select({
       projectId: services.projectId,
       id: services.id,
+      name: services.name,
       type: services.type,
       engine: databaseServices.engine,
       templateId: composeServices.templateId,
+      runtimeStatus: services.runtimeStatus,
     })
     .from(services)
     .leftJoin(databaseServices, eq(databaseServices.serviceId, services.id))
     .leftJoin(composeServices, eq(composeServices.serviceId, services.id))
     .where(inArray(services.projectId, projectRows.map((p) => p.id)));
 
-  const servicesByProject = new Map<string, typeof serviceRows>();
-  for (const row of serviceRows) {
+  const inFlightServiceIds = await getInFlightServiceIds(serviceRows.map((row) => row.id));
+
+  const servicesByProject = new Map<string, (typeof serviceRows[number] & { isDeploying: boolean })[]>();
+  for (const service of serviceRows) {
+    const row = { ...service, isDeploying: inFlightServiceIds.has(service.id) };
     const existing = servicesByProject.get(row.projectId) ?? [];
     existing.push(row);
     servicesByProject.set(row.projectId, existing);
