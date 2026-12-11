@@ -2,7 +2,7 @@ import { listVolumesWithUsage, removeService, removeStack } from "@openploy/dock
 import { removeDomainConfig } from "@openploy/traefik";
 import { JOB_REMOVE_ORPHANED_VOLUME, type RemoveServiceJob } from "@openploy/shared";
 import { enqueueJob } from "@openploy/queue";
-import { stopRuntimeLogTail } from "../runtime-logs";
+import { stopRuntimeLogTail, stopStackLogTails } from "../runtime-logs";
 
 function getDynamicConfigDir(): string {
   return process.env.TRAEFIK_DYNAMIC_CONFIG_DIR ?? "/etc/traefik/dynamic";
@@ -29,14 +29,11 @@ async function findServiceVolumeNames(serviceId: string, type: RemoveServiceJob[
  */
 export async function processRemoveServiceJob(job: RemoveServiceJob): Promise<void> {
   if (job.dockerTarget) {
-    // For application/database, dockerTarget IS the tail's key - stop it
-    // before the container goes away, rather than let it error out on its
-    // own once the log stream ends. (Compose's dockerTarget is the whole
-    // stack's name, not the one inner service the tail is keyed by, and the
-    // exposedInnerService needed to reconstruct that key is already gone by
-    // this point - runtime-logs.ts's own write-failure handling covers that
-    // case instead of this belt-and-suspenders stop.)
-    if (job.serviceType !== "compose") stopRuntimeLogTail(job.dockerTarget);
+    // Stop the log tails before the containers go away, rather than let them
+    // error out on their own once the streams end. For compose, dockerTarget
+    // is the stack name, which prefixes every inner service's tail.
+    if (job.serviceType === "compose") stopStackLogTails(job.dockerTarget);
+    else stopRuntimeLogTail(job.dockerTarget);
 
     try {
       if (job.serviceType === "compose") {

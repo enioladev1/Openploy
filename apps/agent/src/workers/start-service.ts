@@ -4,6 +4,7 @@ import { scaleService } from "@openploy/docker";
 import type { StartServiceJob } from "@openploy/shared";
 import { db } from "../db";
 import { buildRedactor } from "../redact";
+import { startStackLogTails } from "../runtime-logs";
 import { finalizeServiceRunState, resolveRuntimeStatusChangedAt } from "../service-lifecycle";
 import { getKnownSecretValues } from "../service-secrets";
 import { resolveServiceTargets } from "../service-targets";
@@ -36,6 +37,13 @@ export async function processStartServiceJob(job: StartServiceJob): Promise<void
     service.currentDeploymentId,
     buildRedactor(secretValues),
   );
+  if (targets.kind === "stack") {
+    startStackLogTails(
+      targets.names.filter((name) => name !== primary),
+      service.currentDeploymentId,
+      buildRedactor(secretValues),
+    );
+  }
   const runtimeStatusChangedAt = await resolveRuntimeStatusChangedAt(primary, finalState);
   await db
     .update(services)

@@ -20,6 +20,8 @@ function lineBuffer(streamName: "stdout" | "stderr", onLine: ServiceLogHandler) 
 }
 
 export interface LogStreamHandle {
+  /** The container this stream is attached to. */
+  containerId: string;
   stop: () => void;
 }
 
@@ -30,15 +32,22 @@ export interface LogStreamHandle {
  * output during a rolling update. Docker multiplexes stdout/stderr into a
  * single byte stream with an 8-byte frame header per chunk; dockerode's
  * modem.demuxStream splits that back into two real streams for us.
+ *
+ * Returns null when the service has no running container yet (still being
+ * scheduled, pulling its image, or between crash restarts) - a normal state
+ * for callers to wait out, not an error. onEnd fires once when Docker closes
+ * the stream, i.e. the container stopped; a caller that wants to follow the
+ * service across restarts re-attaches from there.
  */
 export async function streamServiceLogs(
   serviceName: string,
   onLine: ServiceLogHandler,
-  options: { since?: number } = {},
-): Promise<LogStreamHandle> {
+  /** since: unix seconds, or a function of the container found - so a caller can resume a container it already showed but start a new one from 0. */
+  options: { since?: number | ((containerId: string) => number); onEnd?: () => void } = {},
+): Promise<LogStreamHandle | null> {
   const docker = getDockerClient();
   const containerId = await getRunningContainerId(serviceName);
-  if (!containerId) throw new Error(`No running container for service: ${serviceName}`);
+  if (!containerId) return null;
 
   const container = docker.getContainer(containerId);
   const rawStream = await container.logs({
@@ -46,16 +55,29 @@ export async function streamServiceLogs(
     stdout: true,
     stderr: true,
     timestamps: false,
-    since: options.since ?? 0,
+    since: typeof options.since === "function" ? options.since(containerId) : (options.since ?? 0),
   });
 
   const stdout = lineBuffer("stdout", onLine);
   const stderr = lineBuffer("stderr", onLine);
   docker.modem.demuxStream(rawStream as never, stdout, stderr);
 
+  const events = rawStream as unknown as { once: (event: string, listener: () => void) => void; destroy: () => void };
+  let ended = false;
+  const finish = () => {
+    if (ended) return;
+    ended = true;
+    options.onEnd?.();
+  };
+  events.once("end", finish);
+  events.once("close", finish);
+  events.once("error", finish);
+
   return {
+    containerId,
     stop: () => {
-      (rawStream as unknown as { destroy: () => void }).destroy();
+      ended = true; // a deliberate stop is not the container going away
+      events.destroy();
     },
   };
 }

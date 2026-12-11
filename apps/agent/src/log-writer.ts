@@ -5,7 +5,8 @@ import { db } from "./db";
 export type LogStream = "build" | "runtime";
 
 export interface LogWriter {
-  write: (stream: LogStream, rawLine: string) => Promise<void>;
+  /** source: the compose inner service a runtime line came from (see runtime-logs.ts composeLogSource). */
+  write: (stream: LogStream, rawLine: string, options?: { source?: string | null }) => Promise<void>;
 }
 
 const writers = new Map<string, LogWriter>();
@@ -49,12 +50,13 @@ export function createLogWriter(deploymentId: string, redact: (line: string) => 
   }
 
   const writer: LogWriter = {
-    write: async (stream, rawLine) => {
+    write: async (stream, rawLine, options) => {
       await ensureInitialized();
       sequence += 1;
       await db.insert(deploymentLogs).values({
         deploymentId,
         stream,
+        source: options?.source ?? null,
         sequence,
         content: redact(rawLine),
       });

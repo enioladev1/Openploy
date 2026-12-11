@@ -14,8 +14,7 @@ export async function processStopServiceJob(job: StopServiceJob): Promise<void> 
   const names = targets.kind === "single" ? [targets.name] : targets.names;
   await Promise.all(names.map((name) => scaleService(name, 0)));
 
-  const primary = targets.kind === "single" ? targets.name : targets.primary;
-  if (primary) stopRuntimeLogTail(primary);
+  for (const name of names) stopRuntimeLogTail(name);
 
   await db
     .update(services)

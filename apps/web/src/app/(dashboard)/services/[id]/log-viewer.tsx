@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { trpc } from "@/app/providers";
 import { CopyLogButton } from "@/components/copy-log-button";
 import { logLineColorClass } from "@/lib/log-line-color";
+import { cn } from "@/lib/utils";
 import { AiDebugButton } from "./ai-debug-button";
 
 interface LogLine {
@@ -53,13 +54,13 @@ export function LogViewer({ deploymentId, serviceId }: { deploymentId: string; s
       </div>
       <div
         ref={containerRef}
-        className="max-h-96 overflow-auto rounded-2xl bg-zinc-950 p-4 font-mono text-xs text-zinc-100"
+        className="max-h-96 min-w-0 overflow-x-hidden overflow-y-auto rounded-2xl bg-zinc-950 p-4 font-mono text-xs text-zinc-100"
       >
         {lines.length === 0 ? (
           <span className="opacity-60">Waiting for logs...</span>
         ) : (
           lines.map((line) => (
-            <div key={line.id} className={logLineColorClass(line.content)}>
+            <div key={line.id} className={cn("whitespace-pre-wrap [overflow-wrap:anywhere]", logLineColorClass(line.content))}>
               <span className="opacity-50">[{line.stream}]</span> {line.content}
             </div>
           ))

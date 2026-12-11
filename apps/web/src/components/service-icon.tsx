@@ -20,7 +20,9 @@ const ENGINE_LOGOS: Record<string, string> = {
   mongodb: "/logos/mongodb.png",
 };
 
-const TEMPLATE_LOGOS: Record<string, string> = Object.fromEntries(TEMPLATE_CATALOG.map((t) => [t.id, t.logo]));
+const TEMPLATE_LOGOS: Record<string, string> = Object.fromEntries(
+  TEMPLATE_CATALOG.flatMap((t) => (t.logo ? [[t.id, t.logo] as const] : [])),
+);
 
 interface ServiceIconProps {
   type: string;

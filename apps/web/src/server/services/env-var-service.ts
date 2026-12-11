@@ -108,7 +108,8 @@ export async function setEnvVar(organizationId: string, actorUserId: string, inp
  * Whole-textarea editor semantics: entries is the complete, authoritative set
  * for (serviceId, scope) - anything currently stored under that scope but
  * absent from entries gets deleted, matching "this box is my env file."
- * Bulk-pasted values default to isSecret=true, same as the single-add form.
+ * Bulk-pasted values default to isSecret=true, same as the single-add form;
+ * a caller that knows better (template provisioning) can say otherwise per entry.
  */
 export async function setEnvVarsBulk(organizationId: string, actorUserId: string, input: BulkSetEnvVarsInput) {
   // Reference rows aren't represented in this textarea at all (they have no
@@ -157,7 +158,7 @@ export async function setEnvVarsBulk(organizationId: string, actorUserId: string
           serviceId: input.serviceId,
           key: entry.key,
           valueEncrypted,
-          isSecret: true,
+          isSecret: entry.isSecret ?? true,
           scope: input.scope,
         });
       }

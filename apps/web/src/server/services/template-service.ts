@@ -1,27 +1,14 @@
 import "server-only";
-import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { getOrgScopedProject, services } from "@openploy/db";
+import { composeServices, getOrgScopedProject, services, users } from "@openploy/db";
 import type { DeployTemplateInput } from "@openploy/shared";
 import { db } from "../db";
 import { NotFoundError } from "../errors";
 import { createComposeServiceShell, setComposeSource, setExposedInnerService } from "./compose-service";
 import { generateNipIoDomain } from "./domain-service";
 import { setEnvVarsBulk } from "./env-var-service";
-import { getTemplateDefinition, type TemplateEnvValue } from "./templates";
-
-function resolveEnvValue(value: TemplateEnvValue, domainHost: string): string {
-  switch (value.type) {
-    case "fixed":
-      return value.value;
-    case "empty":
-      return "";
-    case "domainHost":
-      return domainHost;
-    case "generatedSecret":
-      return randomBytes(value.bytes).toString("hex");
-  }
-}
+import { getTemplateDefinition } from "./templates";
+import { resolveTemplateEnvVars, type EnvResolutionContext } from "./templates/resolve-env";
 
 /** Appends -2, -3, ... only if the plain template id is already taken in this project - most projects deploy a template once. */
 async function uniqueServiceName(projectId: string, base: string): Promise<string> {
@@ -62,10 +49,9 @@ export async function deployTemplate(organizationId: string, userId: string, inp
   if (!domain) throw new Error("Failed to generate a domain for this template");
 
   if (template.envVars.length > 0) {
-    const entries = template.envVars.map((envVar) => ({
-      key: envVar.key,
-      value: resolveEnvValue(envVar.value, domain.host),
-    }));
+    const user = await db.query.users.findFirst({ where: eq(users.id, userId), columns: { email: true } });
+    const context: EnvResolutionContext = { domainHost: domain.host, userEmail: user?.email ?? "", now: new Date() };
+    const entries = resolveTemplateEnvVars(template.envVars, context);
     await setEnvVarsBulk(organizationId, userId, { serviceId: service.id, scope: "runtime", entries });
   }
 
@@ -75,6 +61,12 @@ export async function deployTemplate(organizationId: string, userId: string, inp
     rawComposeContent: template.composeYaml,
   });
   await setExposedInnerService(service.id, template.exposedInnerService);
+  if (template.files && template.files.length > 0) {
+    await db
+      .update(composeServices)
+      .set({ templateFiles: template.files })
+      .where(eq(composeServices.serviceId, service.id));
+  }
 
   return service;
 }

@@ -23,6 +23,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const url = new URL(request.url);
   let lastSequence = Number(url.searchParams.get("since") ?? "0");
   if (!Number.isFinite(lastSequence) || lastSequence < 0) lastSequence = 0;
+  // A compose stack's inner service to show (see getRuntimeLogsSince).
+  const source = url.searchParams.get("source")?.slice(0, 200) || undefined;
+  const includeUntagged = url.searchParams.get("untagged") === "1";
 
   const encoder = new TextEncoder();
   let closed = false;
@@ -36,7 +39,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       });
 
       while (!closed && Date.now() < deadline) {
-        const newLines = await getRuntimeLogsSince(deploymentId, lastSequence);
+        const newLines = await getRuntimeLogsSince(deploymentId, lastSequence, { source, includeUntagged });
         for (const line of newLines) {
           controller.enqueue(encoder.encode(sseEvent({ id: line.id, sequence: line.sequence, content: line.content })));
           lastSequence = line.sequence;

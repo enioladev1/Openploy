@@ -1,4 +1,4 @@
-import { boolean, index, integer, pgEnum, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
 import { id, resourceLimits, timestamps } from "../columns";
 import { projects } from "./projects";
 import { githubInstallations } from "./github";
@@ -122,4 +122,10 @@ export const composeServices = pgTable("compose_services", {
   // shared TemplateId union, since packages/db doesn't depend on
   // packages/shared - validated at the application layer instead.
   templateId: varchar("template_id", { length: 50 }),
+  // Text files shipped with the compose file, mounted where it references
+  // them as ../files/<path> - e.g. a template's proxy config and database
+  // init SQL. The agent turns each mount into a Swarm config or named volume
+  // at deploy time (packages/compose materializeComposeFiles); nothing is
+  // ever written to or read from a host path the compose file names.
+  templateFiles: jsonb("template_files").$type<Array<{ path: string; content: string }>>(),
 });

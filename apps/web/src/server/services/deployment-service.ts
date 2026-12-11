@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, gt, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { applicationServices, deploymentLogs, deployments, getOrgScopedService, services } from "@openploy/db";
 import { JOB_DEPLOY_APPLICATION, JOB_DEPLOY_COMPOSE } from "@openploy/shared";
 import { enqueueJob } from "@openploy/queue";
@@ -178,15 +178,46 @@ export async function getDeploymentLogsSince(deploymentId: string, afterSequence
   });
 }
 
-export async function getRuntimeLogsSince(deploymentId: string, afterSequence: number) {
+/**
+ * filter.source narrows a compose stack's logs to one inner service; with
+ * includeUntagged, lines written before logs were tagged by service (all of
+ * which came from the exposed service) count as that service's too.
+ */
+export async function getRuntimeLogsSince(
+  deploymentId: string,
+  afterSequence: number,
+  filter: { source?: string | undefined; includeUntagged?: boolean } = {},
+) {
+  const sourceCondition =
+    filter.source === undefined
+      ? undefined
+      : filter.includeUntagged
+        ? or(eq(deploymentLogs.source, filter.source), isNull(deploymentLogs.source))
+        : eq(deploymentLogs.source, filter.source);
   return db.query.deploymentLogs.findMany({
     where: and(
       eq(deploymentLogs.deploymentId, deploymentId),
       eq(deploymentLogs.stream, "runtime"),
       gt(deploymentLogs.sequence, afterSequence),
+      sourceCondition,
     ),
     orderBy: [asc(deploymentLogs.sequence)],
   });
+}
+
+/** The compose inner services that have written runtime logs for this deployment, sorted. */
+export async function getRuntimeLogSources(deploymentId: string): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ source: deploymentLogs.source })
+    .from(deploymentLogs)
+    .where(
+      and(
+        eq(deploymentLogs.deploymentId, deploymentId),
+        eq(deploymentLogs.stream, "runtime"),
+        isNotNull(deploymentLogs.source),
+      ),
+    );
+  return rows.map((row) => row.source!).sort();
 }
 
 /** Unbounded (no `since` cursor) - used by the AI debug feature, which needs the whole log text rather than a page to tail. */

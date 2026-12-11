@@ -13,12 +13,26 @@ const getOrgScopedProjectMock = vi.fn();
 vi.mock("@openploy/db", () => ({
   getOrgScopedProject: (...args: any[]) => getOrgScopedProjectMock(...args),
   services: { projectId: "projectId" },
+  users: { id: "id" },
+  composeServices: { serviceId: "serviceId" },
 }));
 getOrgScopedProjectMock.mockImplementation(async () => state.project);
 
 const servicesFindManyMock = vi.fn();
+const composeUpdateSetMock = vi.fn();
 vi.mock("../db", () => ({
-  db: { query: { services: { findMany: (...args: any[]) => servicesFindManyMock(...args) } } },
+  db: {
+    update: () => ({
+      set: (values: unknown) => {
+        composeUpdateSetMock(values);
+        return { where: async () => undefined };
+      },
+    }),
+    query: {
+      services: { findMany: (...args: any[]) => servicesFindManyMock(...args) },
+      users: { findFirst: async () => ({ email: "owner@example.com" }) },
+    },
+  },
 }));
 servicesFindManyMock.mockImplementation(async () => state.existingServiceNames.map((name) => ({ name })));
 
@@ -62,6 +76,7 @@ describe("deployTemplate", () => {
     setExposedInnerServiceMock.mockClear();
     generateNipIoDomainMock.mockClear();
     setEnvVarsBulkMock.mockClear();
+    composeUpdateSetMock.mockClear();
   });
 
   it("throws when the project isn't found (or isn't in this org)", async () => {
@@ -103,9 +118,9 @@ describe("deployTemplate", () => {
       serviceId: "service-1",
       scope: "runtime",
       entries: [
-        { key: "N8N_HOST", value: "n8n-abc123-1-2-3-4.nip.io" },
-        { key: "N8N_PORT", value: "5678" },
-        { key: "GENERIC_TIMEZONE", value: "Europe/Berlin" },
+        { key: "N8N_HOST", value: "n8n-abc123-1-2-3-4.nip.io", isSecret: false },
+        { key: "N8N_PORT", value: "5678", isSecret: false },
+        { key: "GENERIC_TIMEZONE", value: "Europe/Berlin", isSecret: false },
       ],
     });
   });
@@ -116,11 +131,38 @@ describe("deployTemplate", () => {
       serviceId: "service-1",
       scope: "runtime",
       entries: [
-        { key: "UPLOAD_LIMIT", value: "64M" },
-        { key: "MEMORY_LIMIT", value: "256M" },
-        { key: "MAX_EXECUTION_TIME", value: "300" },
+        { key: "UPLOAD_LIMIT", value: "64M", isSecret: false },
+        { key: "MEMORY_LIMIT", value: "256M", isSecret: false },
+        { key: "MAX_EXECUTION_TIME", value: "300", isSecret: false },
       ],
     });
+  });
+
+  it("fills domain-based values from the generated host (Chatwoot's FRONTEND_URL)", async () => {
+    await deployTemplate("org-1", "user-1", { projectId: "project-1", templateId: "chatwoot" });
+    const entries: { key: string; value: string }[] = setEnvVarsBulkMock.mock.lastCall?.[2].entries;
+    expect(entries.find((e) => e.key === "FRONTEND_URL")?.value).toBe("https://n8n-abc123-1-2-3-4.nip.io");
+    expect(entries.find((e) => e.key === "SECRET_KEY_BASE")?.value).toMatch(/^[0-9a-f]{128}$/);
+    expect(entries.find((e) => e.key === "SMTP_PASSWORD")?.value).toBe("");
+  });
+
+  it("marks only real credentials secret, so ordinary values stay readable in deploy logs", async () => {
+    await deployTemplate("org-1", "user-1", { projectId: "project-1", templateId: "chatwoot" });
+    const entries: { key: string; isSecret: boolean }[] = setEnvVarsBulkMock.mock.lastCall?.[2].entries;
+    const isSecret = (key: string) => entries.find((e) => e.key === key)?.isSecret;
+    expect(isSecret("POSTGRES_DATABASE")).toBe(false);
+    expect(isSecret("FRONTEND_URL")).toBe(false);
+    expect(isSecret("SECRET_KEY_BASE")).toBe(true);
+    expect(isSecret("POSTGRES_PASSWORD")).toBe(true);
+    expect(isSecret("SMTP_PASSWORD")).toBe(true);
+    expect(isSecret("SMTP_ADDRESS")).toBe(false);
+  });
+
+  it("uses the deploying user's email for pgAdmin's login", async () => {
+    await deployTemplate("org-1", "user-1", { projectId: "project-1", templateId: "pgadmin" });
+    const entries: { key: string; value: string }[] = setEnvVarsBulkMock.mock.lastCall?.[2].entries;
+    expect(entries.find((e) => e.key === "PGADMIN_DEFAULT_EMAIL")?.value).toBe("owner@example.com");
+    expect(entries.find((e) => e.key === "PGADMIN_DEFAULT_PASSWORD")?.value).toMatch(/^[0-9a-f]{24}$/);
   });
 
   it("skips the env var bulk-set entirely for a template with none (excalidraw)", async () => {
@@ -136,6 +178,30 @@ describe("deployTemplate", () => {
       rawComposeContent: expect.stringContaining("phpmyadmin/phpmyadmin:5.2.3"),
     });
     expect(setExposedInnerServiceMock).toHaveBeenCalledWith("service-1", "phpmyadmin");
+  });
+
+  it("stores Supabase's config files and signs its API keys with its own JWT secret", async () => {
+    await deployTemplate("org-1", "user-1", { projectId: "project-1", templateId: "supabase" });
+    const entries: { key: string; value: string }[] = setEnvVarsBulkMock.mock.lastCall?.[2].entries;
+    const value = (key: string) => entries.find((e) => e.key === key)?.value;
+
+    const [header, payload, signature] = value("ANON_KEY")!.split(".");
+    expect(JSON.parse(Buffer.from(payload!, "base64url").toString())).toMatchObject({ role: "anon", iss: "supabase" });
+    const { createHmac } = await import("node:crypto");
+    expect(createHmac("sha256", value("JWT_SECRET")!).update(`${header}.${payload}`).digest("base64url")).toBe(signature);
+    expect(value("ANON_KEY_ASYMMETRIC")).toBe(value("ANON_KEY"));
+    expect(value("REALTIME_DB_ENC_KEY")).toMatch(/^[0-9a-f]{16}$/);
+    expect(value("API_EXTERNAL_URL")).toBe("https://n8n-abc123-1-2-3-4.nip.io/auth/v1");
+
+    expect(composeUpdateSetMock).toHaveBeenCalledWith({
+      templateFiles: expect.arrayContaining([expect.objectContaining({ path: "volumes/api/envoy/envoy.yaml" })]),
+    });
+    expect(setExposedInnerServiceMock).toHaveBeenCalledWith("service-1", "api-gw");
+  });
+
+  it("stores no files for a template without any", async () => {
+    await deployTemplate("org-1", "user-1", { projectId: "project-1", templateId: "n8n" });
+    expect(composeUpdateSetMock).not.toHaveBeenCalled();
   });
 
   it("never triggers a deployment - the user deploys manually once they've reviewed it", async () => {

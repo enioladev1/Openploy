@@ -1,3 +1,4 @@
+import { composeFilesMountPath } from "./file-paths";
 import type { ComposeDocument, ComposeVolumeEntry } from "./types";
 
 // "name" is a standard Compose Specification field (a project name label,
@@ -11,9 +12,21 @@ export interface ValidationResult {
   errors: string[];
 }
 
-function isHostBindMount(entry: ComposeVolumeEntry, declaredVolumes: Set<string>): boolean {
+export interface ValidationOptions {
+  /**
+   * Accept `../files/...` mount sources. Only safe when the caller rewrites
+   * every one of them with materializeComposeFiles before deploying - that
+   * turns them into Swarm configs and named volumes, never host paths.
+   */
+  allowComposeFileMounts?: boolean;
+}
+
+function isHostBindMount(entry: ComposeVolumeEntry, declaredVolumes: Set<string>, options: ValidationOptions): boolean {
+  const rawSource = typeof entry === "string" ? (entry.split(":")[0] ?? "") : (entry.source ?? "");
+  if (options.allowComposeFileMounts && composeFilesMountPath(rawSource) !== null) return false;
+
   if (typeof entry === "string") {
-    const source = entry.split(":")[0] ?? "";
+    const source = rawSource;
     if (source.startsWith("/") || source.startsWith(".") || source.startsWith("~")) return true;
     // A plain name not declared as a top-level named volume is rejected too -
     // compose would otherwise silently create an anonymous volume, which we'd
@@ -34,7 +47,7 @@ function isHostBindMount(entry: ComposeVolumeEntry, declaredVolumes: Set<string>
  * Every check here fails closed: anything not explicitly recognized as safe
  * is rejected, not allowed through.
  */
-export function validateComposeSafety(doc: ComposeDocument): ValidationResult {
+export function validateComposeSafety(doc: ComposeDocument, options: ValidationOptions = {}): ValidationResult {
   const errors: string[] = [];
 
   for (const key of Object.keys(doc)) {
@@ -67,7 +80,7 @@ export function validateComposeSafety(doc: ComposeDocument): ValidationResult {
       }
     }
     for (const volume of service.volumes ?? []) {
-      if (isHostBindMount(volume, declaredVolumes)) {
+      if (isHostBindMount(volume, declaredVolumes, options)) {
         errors.push(
           `Service "${serviceName}" has a volume entry that resolves to a host bind mount or an undeclared volume: ${JSON.stringify(volume)}`,
         );

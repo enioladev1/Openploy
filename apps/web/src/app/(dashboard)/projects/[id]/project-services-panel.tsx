@@ -67,7 +67,9 @@ const DATABASE_ENGINE_LOGOS: Record<string, string> = {
 
 // A compose service deployed from the template picker shows its template's
 // own logo (e.g. n8n's) instead of the generic Compose icon.
-const TEMPLATE_LOGOS: Record<string, string> = Object.fromEntries(TEMPLATE_CATALOG.map((t) => [t.id, t.logo]));
+const TEMPLATE_LOGOS: Record<string, string> = Object.fromEntries(
+  TEMPLATE_CATALOG.flatMap((t) => (t.logo ? [[t.id, t.logo] as const] : [])),
+);
 
 const NODE_WIDTH = 260;
 const NODE_HEIGHT = 150;

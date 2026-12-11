@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { IconSvgElement } from "@hugeicons/react";
@@ -10,11 +9,12 @@ import { toast } from "sonner";
 import type { TemplateId } from "@openploy/shared";
 import { trpc } from "@/app/providers";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { Spinner } from "@/components/ui/spinner";
+import { TemplatePicker } from "./template-picker";
 
 type ServiceType = "application" | "database" | "compose" | "template";
 
@@ -72,9 +72,12 @@ export function CreateServiceDialog({ projectId }: { projectId: string }) {
       </Button>
 
       {isOpen && (
-        <Dialog isOpen onOpenChange={setIsOpen} className="sm:max-w-sm">
+        <Dialog isOpen onOpenChange={setIsOpen} className={selectedType === "template" ? "sm:max-w-2xl lg:max-w-4xl" : "sm:max-w-sm"}>
           <DialogHeader>
             <DialogTitle>{activeType ? `New ${activeType.label.toLowerCase()}` : "New service"}</DialogTitle>
+            {selectedType === "template" && (
+              <DialogDescription>Pick an app. Openploy sets up its services, secrets and a domain, then you deploy it.</DialogDescription>
+            )}
           </DialogHeader>
 
           {!activeType ? (
@@ -103,46 +106,18 @@ export function CreateServiceDialog({ projectId }: { projectId: string }) {
             </ItemGroup>
           ) : selectedType === "template" ? (
             <>
-              <ItemGroup>
-                {templates.isLoading && (
-                  <div className="flex justify-center py-6">
-                    <Spinner className="size-5" />
-                  </div>
-                )}
-                {templates.data?.map((tpl) => (
-                  <Item
-                    key={tpl.id}
-                    variant="outline"
-                    role="button"
-                    tabIndex={0}
-                    className="cursor-pointer"
-                    onClick={() => {
-                      if (deployTemplate.isPending) return;
-                      setDeployingTemplate(tpl.id);
-                      deployTemplate.mutate({ projectId, templateId: tpl.id });
-                    }}
-                    onKeyDown={(e) => {
-                      if ((e.key === "Enter" || e.key === " ") && !deployTemplate.isPending) {
-                        setDeployingTemplate(tpl.id);
-                        deployTemplate.mutate({ projectId, templateId: tpl.id });
-                      }
-                    }}
-                  >
-                    <ItemMedia>
-                      <div className="relative size-8 overflow-hidden rounded-md">
-                        <Image src={tpl.logo} alt="" fill className="object-cover" />
-                      </div>
-                    </ItemMedia>
-                    <ItemContent>
-                      <ItemTitle>{tpl.name}</ItemTitle>
-                      <ItemDescription>{tpl.description}</ItemDescription>
-                    </ItemContent>
-                    {deployingTemplate === tpl.id && deployTemplate.isPending && <Spinner className="size-4" />}
-                  </Item>
-                ))}
-              </ItemGroup>
+              <TemplatePicker
+                templates={templates.data}
+                isLoading={templates.isLoading}
+                creatingId={deployTemplate.isPending ? deployingTemplate : null}
+                onCreate={(templateId) => {
+                  if (deployTemplate.isPending) return;
+                  setDeployingTemplate(templateId);
+                  deployTemplate.mutate({ projectId, templateId });
+                }}
+              />
 
-              <DialogFooter className="mt-6">
+              <DialogFooter>
                 <Button type="button" variant="outline" onPress={() => setSelectedType(null)} isDisabled={deployTemplate.isPending}>
                   <HugeiconsIcon icon={ArrowLeft02Icon} size={14} strokeWidth={2} />
                   Back

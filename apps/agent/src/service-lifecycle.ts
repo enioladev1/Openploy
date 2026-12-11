@@ -35,7 +35,7 @@ export async function finalizeServiceRunState(
   const finalState = await waitForServiceRunState(serviceName);
 
   if (finalState !== "unknown") {
-    await startRuntimeLogTail(serviceName, deploymentId, redact);
+    startRuntimeLogTail(serviceName, deploymentId, redact);
   }
 
   if (finalState === "pending") {

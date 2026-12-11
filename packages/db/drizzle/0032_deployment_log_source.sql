@@ -1,0 +1,1 @@
+ALTER TABLE "deployment_logs" ADD COLUMN "source" varchar(200);

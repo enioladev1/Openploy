@@ -91,7 +91,17 @@ export type SetEnvVarInput = z.infer<typeof setEnvVarInputSchema>;
 export const bulkSetEnvVarsInputSchema = z.object({
   serviceId: z.string().uuid(),
   scope: envVarScopeSchema,
-  entries: z.array(z.object({ key: envVarKeySchema, value: z.string().max(65536) })).max(500),
+  entries: z
+    .array(
+      z.object({
+        key: envVarKeySchema,
+        value: z.string().max(65536),
+        // Only applies when the key is new - an existing row keeps its own
+        // flag. Defaults to true, same as the single-add form.
+        isSecret: z.boolean().optional(),
+      }),
+    )
+    .max(500),
 });
 export type BulkSetEnvVarsInput = z.infer<typeof bulkSetEnvVarsInputSchema>;
 

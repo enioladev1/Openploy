@@ -99,7 +99,7 @@ export function ComposeServiceView({ serviceId }: { serviceId: string }) {
         {isConfigured ? (
           <DeploymentsPanel
             serviceId={serviceId}
-            {...(detail.data?.sourceType === "raw" ? { emptyCommitLabel: "Pasted compose file" } : {})}
+            {...(detail.data?.sourceType === "raw" ? { emptyCommitLabel: "Manual deploy" } : {})}
           />
         ) : (
           <NotConfiguredYet />
@@ -107,7 +107,11 @@ export function ComposeServiceView({ serviceId }: { serviceId: string }) {
       </TabsContent>
 
       <TabsContent id="logs">
-        {isConfigured && isExposed ? <ContainerLogsPanel serviceId={serviceId} /> : <NotConfiguredYet />}
+        {isConfigured && isExposed ? (
+          <ContainerLogsPanel serviceId={serviceId} exposedInnerService={detail.data?.exposedInnerService ?? undefined} />
+        ) : (
+          <NotConfiguredYet />
+        )}
       </TabsContent>
 
       <TabsContent id="cron-jobs">

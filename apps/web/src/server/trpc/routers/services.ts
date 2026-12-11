@@ -29,7 +29,7 @@ import {
   setExposedInnerService,
 } from "../../services/compose-service";
 import { bulkDeleteServices, bulkStartServices, bulkStopServices } from "../../services/bulk-service-actions";
-import { isServiceDeploying } from "../../services/deployment-service";
+import { getOrgScopedCurrentDeploymentId, getRuntimeLogSources, isServiceDeploying } from "../../services/deployment-service";
 import { deleteService } from "../../services/service-deletion";
 import { reloadService, startService, stopService } from "../../services/service-lifecycle";
 import { renameService } from "../../services/service-rename";
@@ -166,6 +166,14 @@ export const servicesRouter = router({
   createComposeShell: writeProcedure
     .input(createServiceShellInputSchema)
     .mutation(({ ctx, input }) => createComposeServiceShell(ctx.auth.organizationId, ctx.auth.userId, input)),
+
+  /** Inner services of a compose stack that have container logs for its current deployment. */
+  containerLogSources: protectedProcedure
+    .input(z.object({ serviceId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const deploymentId = await getOrgScopedCurrentDeploymentId(ctx.auth.organizationId, input.serviceId);
+      return deploymentId ? getRuntimeLogSources(deploymentId) : [];
+    }),
 
   getComposeDetail: protectedProcedure
     .input(z.object({ serviceId: z.string().uuid() }))

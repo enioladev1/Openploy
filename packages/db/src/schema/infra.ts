@@ -92,6 +92,10 @@ export const deploymentLogs = pgTable(
     // in order even if lines arrive out of order from the underlying pipe.
     sequence: bigint("sequence", { mode: "number" }).notNull(),
     content: text("content").notNull(), // pre-redacted before insert, see packages/docker log pipeline
+    // For a compose stack's runtime lines: which inner service (e.g.
+    // "chatwoot-sidekiq") the line came from, so the Container logs tab can
+    // show one at a time. Null for build lines and single-container services.
+    source: varchar("source", { length: 200 }),
     createdAt: timestamps().createdAt,
   },
   (table) => [index("deployment_logs_deployment_seq_idx").on(table.deploymentId, table.sequence)],

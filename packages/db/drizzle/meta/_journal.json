@@ -218,6 +218,20 @@
       "when": 1788308258604,
       "tag": "0030_pink_xorn",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796951797805,
+      "tag": "0031_compose_template_files",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796981078801,
+      "tag": "0032_deployment_log_source",
+      "breakpoints": true
     }
   ]
 }
