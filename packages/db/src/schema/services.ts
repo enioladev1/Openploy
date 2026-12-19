@@ -1,6 +1,6 @@
-import { boolean, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
+import { boolean, doublePrecision, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
 import { id, resourceLimits, timestamps } from "../columns";
-import { projects } from "./projects";
+import { environments, projects } from "./projects";
 import { githubInstallations } from "./github";
 import { users } from "./auth";
 
@@ -28,6 +28,11 @@ export const services = pgTable(
     projectId: uuid("project_id")
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
+    // Which environment of the project this service lives in. Restrict, not
+    // cascade: an environment can only be deleted once it is empty.
+    environmentId: uuid("environment_id")
+      .notNull()
+      .references(() => environments.id, { onDelete: "restrict" }),
     name: varchar("name", { length: 200 }).notNull(),
     type: serviceTypeEnum("type").notNull(),
     runtimeStatus: runtimeStatusEnum("runtime_status").notNull().default("unknown"),
@@ -41,7 +46,7 @@ export const services = pgTable(
       .references(() => users.id),
     ...timestamps(),
   },
-  (table) => [index("services_project_idx").on(table.projectId)],
+  (table) => [index("services_project_idx").on(table.projectId), index("services_environment_idx").on(table.environmentId)],
 );
 
 export const buildMethodEnum = pgEnum("build_method", ["dockerfile", "heroku-buildpacks"]);
@@ -128,4 +133,10 @@ export const composeServices = pgTable("compose_services", {
   // at deploy time (packages/compose materializeComposeFiles); nothing is
   // ever written to or read from a host path the compose file names.
   templateFiles: jsonb("template_files").$type<Array<{ path: string; content: string }>>(),
+  // Caps applied to EVERY container in the stack (each inner service gets this
+  // much, not the stack as a whole). Null = no cap from the platform: whatever
+  // the compose file itself says, which for most is nothing - how stacks have
+  // always run. Set from the service's Resources section.
+  cpuLimit: doublePrecision("cpu_limit"),
+  memoryLimitMb: integer("memory_limit_mb"),
 });

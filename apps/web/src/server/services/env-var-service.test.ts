@@ -102,16 +102,16 @@ const otherProjectDbServiceId = "018e5a3e-0000-7000-8000-0000000000c1";
 describe("setEnvVar with kind: reference", () => {
   beforeEach(() => {
     state.services = {
-      [appServiceId]: { id: appServiceId, projectId: "project-1", type: "application" },
-      [dbServiceId]: { id: dbServiceId, projectId: "project-1", type: "database" },
-      [otherProjectDbServiceId]: { id: otherProjectDbServiceId, projectId: "project-2", type: "database" },
+      [appServiceId]: { id: appServiceId, projectId: "project-1", environmentId: "env-1", type: "application" },
+      [dbServiceId]: { id: dbServiceId, projectId: "project-1", environmentId: "env-1", type: "database" },
+      [otherProjectDbServiceId]: { id: otherProjectDbServiceId, projectId: "project-2", environmentId: "env-2", type: "database" },
     };
     state.inserted = [];
     state.updated = [];
     envVarsFindFirstMock.mockReset().mockResolvedValue(null);
   });
 
-  it("rejects linking to a service in a different project", async () => {
+  it("rejects linking to a service in a different environment", async () => {
     await expect(
       setEnvVar(organizationId, "user-1", {
         kind: "reference",
@@ -121,13 +121,30 @@ describe("setEnvVar with kind: reference", () => {
         referencesField: "connection_string",
         scope: "runtime",
       }),
-    ).rejects.toThrow(/same project/);
+    ).rejects.toThrow(/same environment/);
+    expect(state.inserted).toHaveLength(0);
+  });
+
+  it("rejects linking to a database in another environment of the same project", async () => {
+    const stagingDbId = "018e5a3e-0000-7000-8000-0000000000c2";
+    state.services[stagingDbId] = { id: stagingDbId, projectId: "project-1", environmentId: "env-staging", type: "database" };
+
+    await expect(
+      setEnvVar(organizationId, "user-1", {
+        kind: "reference",
+        serviceId: appServiceId,
+        key: "DB_URL",
+        referencesServiceId: stagingDbId,
+        referencesField: "connection_string",
+        scope: "runtime",
+      }),
+    ).rejects.toThrow(/same environment/);
     expect(state.inserted).toHaveLength(0);
   });
 
   it("rejects linking to a non-database service", async () => {
     const anotherAppId = "018e5a3e-0000-7000-8000-0000000000d1";
-    state.services[anotherAppId] = { id: anotherAppId, projectId: "project-1", type: "application" };
+    state.services[anotherAppId] = { id: anotherAppId, projectId: "project-1", environmentId: "env-1", type: "application" };
 
     await expect(
       setEnvVar(organizationId, "user-1", {
@@ -176,7 +193,7 @@ describe("setEnvVar with kind: reference", () => {
 
 describe("setEnvVar with kind: value", () => {
   beforeEach(() => {
-    state.services = { [appServiceId]: { id: appServiceId, projectId: "project-1", type: "application" } };
+    state.services = { [appServiceId]: { id: appServiceId, projectId: "project-1", environmentId: "env-1", type: "application" } };
     state.inserted = [];
     envVarsFindFirstMock.mockReset().mockResolvedValue(null);
     encryptSecretMock.mockClear();
@@ -256,7 +273,7 @@ describe("listEnvVars", () => {
 
 describe("listLinkableServices", () => {
   beforeEach(() => {
-    state.services = { [appServiceId]: { id: appServiceId, projectId: "project-1", type: "application" } };
+    state.services = { [appServiceId]: { id: appServiceId, projectId: "project-1", environmentId: "env-1", type: "application" } };
     state.linkableServiceRows = [];
   });
 

@@ -14,20 +14,25 @@ import {
 import type { CreateProjectInput, UpdateProjectInput } from "@openploy/shared";
 import { db } from "../db";
 import { ForbiddenError, NotFoundError } from "../errors";
+import { createDefaultEnvironment } from "./environment-service";
 import { getInFlightServiceIds } from "./in-flight-deployments";
 
 export async function createProject(organizationId: string, userId: string, input: CreateProjectInput) {
-  const [project] = await db
-    .insert(projects)
-    .values({
-      organizationId,
-      name: input.name,
-      description: input.description,
-      createdByUserId: userId,
-    })
-    .returning();
-  if (!project) throw new Error("Failed to create project");
-  return project;
+  // A project always has its default environment from the moment it exists.
+  return db.transaction(async (tx) => {
+    const [project] = await tx
+      .insert(projects)
+      .values({
+        organizationId,
+        name: input.name,
+        description: input.description,
+        createdByUserId: userId,
+      })
+      .returning();
+    if (!project) throw new Error("Failed to create project");
+    await createDefaultEnvironment(tx, project.id);
+    return project;
+  });
 }
 
 /** services is every service in the project, each carrying its engine (for databases) and templateId (for a compose service deployed from the template picker) - enough for the project card to render one icon per actual service, not just its type - plus runtimeStatus/isDeploying for the card's health strip. */
@@ -77,9 +82,11 @@ export async function getProject(organizationId: string, projectId: string) {
 }
 
 // Caller MUST have already resolved the project through getProject (org-scoped) before calling this.
-export async function listServicesForProject(projectId: string) {
+export async function listServicesForProject(projectId: string, environmentId?: string) {
   return db.query.services.findMany({
-    where: eq(services.projectId, projectId),
+    where: environmentId
+      ? and(eq(services.projectId, projectId), eq(services.environmentId, environmentId))
+      : eq(services.projectId, projectId),
     orderBy: (table, { desc }) => [desc(table.createdAt)],
   });
 }
@@ -100,8 +107,8 @@ const IN_FLIGHT_DEPLOYMENT_STATUSES = new Set(["queued", "building", "deploying"
  *
  * Caller MUST have already resolved the project through getProject.
  */
-export async function listServicesForProjectWithDeployStatus(projectId: string) {
-  const projectServices = await listServicesForProject(projectId);
+export async function listServicesForProjectWithDeployStatus(projectId: string, environmentId?: string) {
+  const projectServices = await listServicesForProject(projectId, environmentId);
   if (projectServices.length === 0) return [];
 
   const serviceIds = projectServices.map((s) => s.id);
@@ -163,8 +170,8 @@ export async function listServicesForProjectWithDeployStatus(projectId: string) 
  * touches a variable's actual value, so this needs no decryption at all.
  * Caller MUST have already resolved the project through getProject.
  */
-export async function listServiceLinksForProject(projectId: string): Promise<{ from: string; to: string }[]> {
-  const projectServices = await listServicesForProject(projectId);
+export async function listServiceLinksForProject(projectId: string, environmentId?: string): Promise<{ from: string; to: string }[]> {
+  const projectServices = await listServicesForProject(projectId, environmentId);
   const projectServiceIds = projectServices.map((s) => s.id);
   if (projectServiceIds.length === 0) return [];
 

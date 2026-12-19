@@ -17,10 +17,10 @@ import { ForbiddenError, NotFoundError } from "../errors";
 // Callers MUST resolve serviceId through getOrgScopedService before calling these.
 
 /**
- * A reference target must be a database service in the same project as the
- * pointing service - same-project keeps the graph's edges meaningful, and
- * only databases expose structured connection info (host/port/credentials)
- * to point at in the first place.
+ * A reference target must be a database service in the same ENVIRONMENT as
+ * the pointing service - so a staging app can never be wired to production's
+ * database credentials - and only databases expose structured connection
+ * info (host/port/credentials) to point at in the first place.
  */
 async function requireLinkableDatabaseService(organizationId: string, serviceId: string, referencesServiceId: string) {
   const [pointingService, targetService] = await Promise.all([
@@ -31,8 +31,8 @@ async function requireLinkableDatabaseService(organizationId: string, serviceId:
   if (!targetService || targetService.type !== "database") {
     throw new NotFoundError("Referenced database service not found");
   }
-  if (targetService.projectId !== pointingService.projectId) {
-    throw new ForbiddenError("Can only link to a database service in the same project");
+  if (targetService.environmentId !== pointingService.environmentId) {
+    throw new ForbiddenError("Can only link to a database service in the same environment");
   }
 }
 
@@ -50,7 +50,7 @@ export async function listLinkableServices(organizationId: string, serviceId: st
     .select({ id: services.id, name: services.name, engine: databaseServices.engine })
     .from(services)
     .innerJoin(databaseServices, eq(databaseServices.serviceId, services.id))
-    .where(and(eq(services.projectId, pointingService.projectId), eq(services.type, "database"), ne(services.id, serviceId)))
+    .where(and(eq(services.environmentId, pointingService.environmentId), eq(services.type, "database"), ne(services.id, serviceId)))
     .orderBy(services.name);
 
   return rows;

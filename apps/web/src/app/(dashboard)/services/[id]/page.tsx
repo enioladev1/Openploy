@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { getOrgScopedService } from "@openploy/db";
+import { eq } from "drizzle-orm";
+import { environments, getOrgScopedService } from "@openploy/db";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowLeft02Icon } from "@hugeicons/core-free-icons";
 import { getAuth } from "@/server/get-auth";
@@ -23,12 +24,15 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
   if (!service) notFound();
 
   const project = await getProject(auth.organizationId, service.projectId).catch(() => null);
+  const environment = await db.query.environments.findFirst({ where: eq(environments.id, service.environmentId) });
+  const projectHref = `/projects/${service.projectId}${environment && !environment.isDefault ? `?env=${environment.id}` : ""}`;
 
   return (
     <div>
-      <LinkButton variant="link" href={`/projects/${service.projectId}`} className="mb-2 h-auto p-0">
+      <LinkButton variant="link" href={projectHref} className="mb-2 h-auto p-0">
         <HugeiconsIcon icon={ArrowLeft02Icon} size={14} strokeWidth={2} />
         {project?.name ?? "Project"}
+        {environment && <span className="font-normal text-muted-foreground">/ {environment.name}</span>}
       </LinkButton>
 
       <div className="mb-6 flex items-start justify-between">
@@ -45,6 +49,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
           serviceName={service.name}
           serviceType={service.type}
           projectId={service.projectId}
+          environmentId={service.environmentId}
         />
       </div>
 

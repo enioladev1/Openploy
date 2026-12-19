@@ -162,6 +162,7 @@ export const TEMPLATE_TAGS: string[] = [...new Set(TEMPLATE_CATALOG.flatMap((t) 
 
 export const deployTemplateInputSchema = z.object({
   projectId: z.string().uuid(),
+  environmentId: z.string().uuid().optional(),
   templateId: templateIdSchema,
 });
 export type DeployTemplateInput = z.infer<typeof deployTemplateInputSchema>;

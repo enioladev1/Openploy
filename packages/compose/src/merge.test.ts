@@ -302,3 +302,34 @@ services:
     expect("ports" in doc.services!.app!).toBe(false);
   });
 });
+
+import { applyResourceLimits } from "./merge";
+
+describe("applyResourceLimits", () => {
+  it("gives every service the same caps, as strings Swarm accepts", () => {
+    const doc = { services: { web: { image: "a" }, db: { image: "b" } } } as any;
+    applyResourceLimits(doc, { cpuLimit: 0.5, memoryLimitMb: 512 });
+    expect(doc.services.web.deploy.resources.limits).toEqual({ cpus: "0.5", memory: "512M" });
+    expect(doc.services.db.deploy.resources.limits).toEqual({ cpus: "0.5", memory: "512M" });
+  });
+
+  it("replaces a limit the compose file set, but keeps its other deploy settings", () => {
+    const doc = { services: { web: { image: "a", deploy: { replicas: 2, resources: { limits: { cpus: "4", memory: "9G" }, reservations: { memory: "64M" } } } } } } as any;
+    applyResourceLimits(doc, { cpuLimit: 1, memoryLimitMb: 256 });
+    expect(doc.services.web.deploy.replicas).toBe(2);
+    expect(doc.services.web.deploy.resources.reservations).toEqual({ memory: "64M" });
+    expect(doc.services.web.deploy.resources.limits).toEqual({ cpus: "1", memory: "256M" });
+  });
+
+  it("leaves a dimension the user did not set as the file has it", () => {
+    const doc = { services: { web: { image: "a", deploy: { resources: { limits: { memory: "2G" } } } } } } as any;
+    applyResourceLimits(doc, { cpuLimit: 2, memoryLimitMb: null });
+    expect(doc.services.web.deploy.resources.limits).toEqual({ memory: "2G", cpus: "2" });
+  });
+
+  it("does nothing when no limit is set", () => {
+    const doc = { services: { web: { image: "a" } } } as any;
+    applyResourceLimits(doc, { cpuLimit: null, memoryLimitMb: null });
+    expect(doc.services.web).toEqual({ image: "a" });
+  });
+});

@@ -9,6 +9,7 @@ import { deploymentsRouter } from "./deployments";
 import { diskUsageRouter } from "./disk-usage";
 import { domainsRouter } from "./domains";
 import { envVarsRouter } from "./env-vars";
+import { environmentsRouter } from "./environments";
 import { githubRouter } from "./github";
 import { notificationsRouter } from "./notifications";
 import { platformDomainRouter } from "./platform-domain";
@@ -27,6 +28,7 @@ export const appRouter = router({
   services: servicesRouter,
   templates: templatesRouter,
   envVars: envVarsRouter,
+  environments: environmentsRouter,
   domains: domainsRouter,
   deployments: deploymentsRouter,
   servers: serversRouter,

@@ -8,6 +8,7 @@ import { enqueueJob } from "@openploy/queue";
 import { logAuditEvent } from "../audit";
 import { db } from "../db";
 import { NotFoundError } from "../errors";
+import { resolveEnvironmentId } from "./environment-service";
 
 const DEFAULT_PORTS: Record<CreateDatabaseServiceInput["engine"], number> = {
   postgres: 5432,
@@ -42,11 +43,12 @@ async function insertSecret(tx: Tx, ownerType: string, ownerId: string, encrypte
 export async function createDatabaseService(organizationId: string, userId: string, input: CreateDatabaseServiceInput) {
   const project = await getOrgScopedProject(db, organizationId, input.projectId);
   if (!project) throw new NotFoundError("Project not found");
+  const environmentId = await resolveEnvironmentId(input.projectId, input.environmentId);
 
   const created = await db.transaction(async (tx) => {
     const [service] = await tx
       .insert(services)
-      .values({ projectId: input.projectId, name: input.name, type: "database", createdByUserId: userId })
+      .values({ projectId: input.projectId, environmentId, name: input.name, type: "database", createdByUserId: userId })
       .returning();
     if (!service) throw new Error("Failed to create service");
 

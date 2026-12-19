@@ -224,10 +224,10 @@ interface BulkResult {
   error?: string;
 }
 
-export function ProjectServicesPanel({ projectId }: { projectId: string }) {
+export function ProjectServicesPanel({ projectId, environmentId }: { projectId: string; environmentId: string }) {
   const utils = trpc.useUtils();
-  const services = trpc.projects.listServices.useQuery({ id: projectId }, { refetchInterval: 5000 });
-  const links = trpc.projects.listServiceLinks.useQuery({ id: projectId }, { refetchInterval: 5000 });
+  const services = trpc.projects.listServices.useQuery({ id: projectId, environmentId }, { refetchInterval: 5000 });
+  const links = trpc.projects.listServiceLinks.useQuery({ id: projectId, environmentId }, { refetchInterval: 5000 });
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
@@ -237,7 +237,7 @@ export function ProjectServicesPanel({ projectId }: { projectId: string }) {
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
 
-  const invalidate = () => void utils.projects.listServices.invalidate({ id: projectId });
+  const invalidate = () => void utils.projects.listServices.invalidate({ id: projectId, environmentId });
 
   function notifyBulkResult(action: string, data: BulkResult[]) {
     const succeeded = data.filter((r) => r.success).length;
@@ -370,7 +370,7 @@ export function ProjectServicesPanel({ projectId }: { projectId: string }) {
             <HugeiconsIcon icon={Layers01Icon} size={20} strokeWidth={2} />
           </EmptyMedia>
           <EmptyTitle>No services yet</EmptyTitle>
-          <EmptyDescription>Add an application, database, or compose service above.</EmptyDescription>
+          <EmptyDescription>Add an application, database, or compose service above. Each environment keeps its own services.</EmptyDescription>
         </EmptyHeader>
       </Empty>
     );

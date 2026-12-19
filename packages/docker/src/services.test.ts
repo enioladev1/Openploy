@@ -30,7 +30,7 @@ vi.mock("./client", () => ({
   }),
 }));
 
-const { getServiceImage, getServiceRunningSince, getServiceRunState, updateServiceImage } = await import("./services");
+const { getServiceImage, getServiceRunningSince, getServiceRunState, setServiceResourceLimits, updateServiceImage } = await import("./services");
 
 describe("getServiceRunningSince", () => {
   beforeEach(() => {
@@ -124,5 +124,51 @@ describe("updateServiceImage", () => {
     expect(call.TaskTemplate.ForceUpdate).toBe(3);
     expect(call.UpdateConfig).toEqual({ Order: "stop-first" });
     expect(call.version).toBe(7);
+  });
+});
+
+describe("setServiceResourceLimits", () => {
+  beforeEach(() => {
+    state.serviceExists = true;
+    state.updateCalls = [];
+    state.inspected = {
+      Spec: {
+        Name: "app-1",
+        TaskTemplate: {
+          ContainerSpec: { Image: "img:1" },
+          Resources: { Limits: { NanoCPUs: 1e9, MemoryBytes: 512 * 1024 * 1024 }, Reservations: { MemoryBytes: 64 * 1024 * 1024 } },
+          Placement: { Constraints: ["node.role==manager"] },
+        },
+        Labels: { keep: "me" },
+      },
+      Version: { Index: 12 },
+    };
+  });
+
+  it("converts cores and megabytes to Docker's units and updates against the inspected version", async () => {
+    expect(await setServiceResourceLimits("app-1", { cpuLimit: 0.5, memoryLimitMb: 256 })).toBe(true);
+    const [spec] = state.updateCalls;
+    expect(spec.version).toBe(12);
+    expect(spec.TaskTemplate.Resources.Limits).toEqual({ NanoCPUs: 5e8, MemoryBytes: 256 * 1024 * 1024 });
+  });
+
+  it("changes nothing but the limits", async () => {
+    await setServiceResourceLimits("app-1", { cpuLimit: 2, memoryLimitMb: 1024 });
+    const [spec] = state.updateCalls;
+    expect(spec.TaskTemplate.ContainerSpec).toEqual({ Image: "img:1" });
+    expect(spec.TaskTemplate.Placement).toEqual({ Constraints: ["node.role==manager"] });
+    expect(spec.TaskTemplate.Resources.Reservations).toEqual({ MemoryBytes: 64 * 1024 * 1024 });
+    expect(spec.Labels).toEqual({ keep: "me" });
+  });
+
+  it("treats null as no cap (Docker's 0)", async () => {
+    await setServiceResourceLimits("app-1", { cpuLimit: null, memoryLimitMb: null });
+    expect(state.updateCalls[0].TaskTemplate.Resources.Limits).toEqual({ NanoCPUs: 0, MemoryBytes: 0 });
+  });
+
+  it("returns false and updates nothing when the service was never deployed", async () => {
+    state.serviceExists = false;
+    expect(await setServiceResourceLimits("app-1", { cpuLimit: 1, memoryLimitMb: 128 })).toBe(false);
+    expect(state.updateCalls).toHaveLength(0);
   });
 });

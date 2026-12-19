@@ -253,6 +253,13 @@
       "when": 1797693237992,
       "tag": "0035_env_var_layouts",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797695808896,
+      "tag": "0036_project_environments",
+      "breakpoints": true
     }
   ]
 }

@@ -8,6 +8,7 @@ import {
   createDatabaseServiceInputSchema,
   createServiceShellInputSchema,
   renameServiceInputSchema,
+  updateServiceResourcesInputSchema,
 } from "@openploy/shared";
 import {
   createApplicationServiceShell,
@@ -32,6 +33,7 @@ import { bulkDeleteServices, bulkStartServices, bulkStopServices } from "../../s
 import { getOrgScopedCurrentDeploymentId, getRuntimeLogSources, isServiceDeploying } from "../../services/deployment-service";
 import { deleteService } from "../../services/service-deletion";
 import { reloadService, startService, stopService } from "../../services/service-lifecycle";
+import { getServiceResources, updateServiceResources } from "../../services/resources-service";
 import { renameService } from "../../services/service-rename";
 import { db } from "../../db";
 import { protectedProcedure, router, writeProcedure } from "../trpc";
@@ -50,6 +52,18 @@ export const servicesRouter = router({
       const isDeploying = await isServiceDeploying(service.id);
       return { ...service, isDeploying };
     }),
+
+  getResources: protectedProcedure
+    .input(z.object({ serviceId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const service = await requireOrgScopedService(ctx.auth.organizationId, input.serviceId);
+      return getServiceResources(service);
+    }),
+
+  updateResources: writeProcedure.input(updateServiceResourcesInputSchema).mutation(async ({ ctx, input }) => {
+    const service = await requireOrgScopedService(ctx.auth.organizationId, input.serviceId);
+    return updateServiceResources(ctx.auth.organizationId, ctx.auth.userId, service, input);
+  }),
 
   delete: writeProcedure
     .input(z.object({ id: z.string().uuid(), deleteVolumes: z.boolean().default(false) }))

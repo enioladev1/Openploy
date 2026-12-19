@@ -22,3 +22,14 @@ export async function getSystemStats(): Promise<SystemStats> {
     disk: { usedBytes: rootFs?.used ?? 0, totalBytes: rootFs?.size ?? 0 },
   };
 }
+
+export interface HostCapacity {
+  cpuCores: number;
+  memoryMb: number;
+}
+
+/** What this machine has to hand out, for checking a service's CPU/memory allocation against. */
+export async function getHostCapacity(): Promise<HostCapacity> {
+  const [cpu, mem] = await Promise.all([si.cpu(), si.mem()]);
+  return { cpuCores: Math.max(1, cpu.cores), memoryMb: Math.floor(mem.total / (1024 * 1024)) };
+}

@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ResourcesPanel } from "./resources-panel";
 import { BackupSchedulePanel } from "./backup-schedule-panel";
 import { ContainerLogsPanel } from "./container-logs-panel";
 import { DeploymentsPanel } from "./deployments-panel";
@@ -19,6 +20,7 @@ const TABS = [
   { id: "backup", label: "Backup" },
   { id: "deployments", label: "Deployments" },
   { id: "logs", label: "Container logs" },
+  { id: "resources", label: "Resources" },
 ] as const;
 
 export function DatabaseServiceView({ serviceId }: { serviceId: string }) {
@@ -138,6 +140,9 @@ export function DatabaseServiceView({ serviceId }: { serviceId: string }) {
 
       <TabsContent id="logs">
         <ContainerLogsPanel serviceId={serviceId} />
+      </TabsContent>
+      <TabsContent id="resources">
+        <ResourcesPanel serviceId={serviceId} />
       </TabsContent>
     </Tabs>
   );

@@ -16,6 +16,7 @@ import {
   JOB_RUN_AUTO_PRUNE,
   JOB_RELOAD_SERVICE,
   JOB_ROLLBACK_APPLICATION,
+  JOB_UPDATE_SERVICE_RESOURCES,
   JOB_REMOVE_DOMAIN_CONFIG,
   JOB_REMOVE_ORPHANED_VOLUME,
   JOB_REMOVE_SERVICE,
@@ -37,6 +38,7 @@ import {
   pruneDockerResourcesJobSchema,
   reloadServiceJobSchema,
   rollbackApplicationJobSchema,
+  updateServiceResourcesJobSchema,
   removeDomainConfigJobSchema,
   removeOrphanedVolumeJobSchema,
   removeServiceJobSchema,
@@ -74,6 +76,7 @@ import { processSetAcmeEmailJob } from "./workers/set-acme-email";
 import { processStartServiceJob } from "./workers/start-service";
 import { processStopServiceJob } from "./workers/stop-service";
 import { processSyncDomainsJob } from "./workers/sync-domains";
+import { processUpdateServiceResourcesJob } from "./workers/update-service-resources";
 import { processSyncPlatformDomainJob } from "./workers/sync-platform-domain";
 
 /**
@@ -119,6 +122,10 @@ async function main() {
     },
     { expireInHours: 4 },
   );
+
+  await registerJobWorker(JOB_UPDATE_SERVICE_RESOURCES, async (data: unknown) => {
+    await processUpdateServiceResourcesJob(updateServiceResourcesJobSchema.parse(data));
+  });
 
   await registerJobWorker(
     JOB_PROVISION_DATABASE,

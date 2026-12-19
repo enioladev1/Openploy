@@ -25,7 +25,7 @@ const SERVICE_TYPES: Array<{ type: ServiceType; label: string; description: stri
   { type: "template", label: "Template", description: "One-click app deploys", icon: AppStoreIcon },
 ];
 
-export function CreateServiceDialog({ projectId }: { projectId: string }) {
+export function CreateServiceDialog({ projectId, environmentId }: { projectId: string; environmentId: string }) {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
   const [selectedType, setSelectedType] = useState<ServiceType | null>(null);
@@ -113,7 +113,7 @@ export function CreateServiceDialog({ projectId }: { projectId: string }) {
                 onCreate={(templateId) => {
                   if (deployTemplate.isPending) return;
                   setDeployingTemplate(templateId);
-                  deployTemplate.mutate({ projectId, templateId });
+                  deployTemplate.mutate({ projectId, environmentId, templateId });
                 }}
               />
 
@@ -130,10 +130,10 @@ export function CreateServiceDialog({ projectId }: { projectId: string }) {
                 e.preventDefault();
                 if (selectedType === "database") {
                   setIsOpen(false);
-                  router.push(`/projects/${projectId}/services/new/database?name=${encodeURIComponent(name)}`);
+                  router.push(`/projects/${projectId}/services/new/database?name=${encodeURIComponent(name)}&env=${environmentId}`);
                   return;
                 }
-                create.mutate({ projectId, name });
+                create.mutate({ projectId, environmentId, name });
               }}
             >
               <Field>

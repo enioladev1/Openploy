@@ -6,6 +6,7 @@ import { downloadAndExtractSource } from "@openploy/github";
 import { deployStack, pullImageWithProgress } from "@openploy/docker";
 import {
   interpolateComposeVariables,
+  applyResourceLimits,
   mergeComposeConfig,
   normalizeForSwarm,
   parseComposeYaml,
@@ -138,6 +139,9 @@ export async function processDeployComposeJob(job: DeployComposeJob): Promise<vo
     }
 
     const stackName = `stack-${deployment.serviceId}`;
+
+    // The caps set on the service's Resources tab apply to every container in the stack.
+    applyResourceLimits(parsed, { cpuLimit: composeService.cpuLimit, memoryLimitMb: composeService.memoryLimitMb });
 
     if (composeService.exposedInnerService) {
       if (!parsed.services?.[composeService.exposedInnerService]) {

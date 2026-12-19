@@ -1,6 +1,6 @@
 import "server-only";
 import { TRPCError, initTRPC } from "@trpc/server";
-import { AuthError, ForbiddenError, NotFoundError, RateLimitedError } from "../errors";
+import { AuthError, ForbiddenError, NotFoundError, RateLimitedError, ValidationError } from "../errors";
 import { formatZodError } from "./format-zod-error";
 import type { TrpcContext } from "./context";
 
@@ -28,6 +28,7 @@ const mapKnownErrors = t.middleware(async ({ next }) => {
   } catch (err) {
     if (err instanceof NotFoundError) throw new TRPCError({ code: "NOT_FOUND", message: err.message || "Not found" });
     if (err instanceof ForbiddenError) throw new TRPCError({ code: "FORBIDDEN", message: err.message || "Forbidden" });
+    if (err instanceof ValidationError) throw new TRPCError({ code: "BAD_REQUEST", message: err.message || "Invalid request" });
     if (err instanceof AuthError) throw new TRPCError({ code: "UNAUTHORIZED", message: err.message || "Unauthorized" });
     if (err instanceof RateLimitedError) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: err.message });
     throw err;

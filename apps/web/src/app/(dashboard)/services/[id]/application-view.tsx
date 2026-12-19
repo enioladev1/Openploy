@@ -5,6 +5,7 @@ import type { Key } from "react-aria-components";
 import { trpc } from "@/app/providers";
 import { Empty, EmptyDescription, EmptyTitle } from "@/components/ui/empty";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ResourcesPanel } from "./resources-panel";
 import { ApplicationConfigPanel } from "./application-config-panel";
 import { ContainerLogsPanel } from "./container-logs-panel";
 import { CronJobsPanel } from "./cron-jobs-panel";
@@ -19,6 +20,7 @@ const TABS = [
   { id: "deployments", label: "Deployments" },
   { id: "logs", label: "Container logs" },
   { id: "cron-jobs", label: "Scheduled tasks" },
+  { id: "resources", label: "Resources" },
 ] as const;
 
 function NotConfiguredYet() {
@@ -70,6 +72,9 @@ export function ApplicationServiceView({ serviceId }: { serviceId: string }) {
       </TabsContent>
       <TabsContent id="logs">{isConfigured ? <ContainerLogsPanel serviceId={serviceId} /> : <NotConfiguredYet />}</TabsContent>
       <TabsContent id="cron-jobs">{isConfigured ? <CronJobsPanel serviceId={serviceId} /> : <NotConfiguredYet />}</TabsContent>
+      <TabsContent id="resources">
+        <ResourcesPanel serviceId={serviceId} />
+      </TabsContent>
     </Tabs>
   );
 }

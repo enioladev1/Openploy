@@ -4,6 +4,7 @@ import { composeServices, getOrgScopedProject, githubInstallations, services } f
 import type { ComposeSourceInput, CreateServiceShellInput } from "@openploy/shared";
 import { db } from "../db";
 import { ForbiddenError, NotFoundError } from "../errors";
+import { resolveEnvironmentId } from "./environment-service";
 
 // templateId is never part of the public tRPC input - only template-service.ts's
 // deployTemplate passes it, to record which pre-installed template (if any)
@@ -17,11 +18,12 @@ export async function createComposeServiceShell(
 ) {
   const project = await getOrgScopedProject(db, organizationId, input.projectId);
   if (!project) throw new NotFoundError("Project not found");
+  const environmentId = await resolveEnvironmentId(input.projectId, input.environmentId);
 
   return db.transaction(async (tx) => {
     const [service] = await tx
       .insert(services)
-      .values({ projectId: input.projectId, name: input.name, type: "compose", createdByUserId: userId })
+      .values({ projectId: input.projectId, environmentId, name: input.name, type: "compose", createdByUserId: userId })
       .returning();
     if (!service) throw new Error("Failed to create service");
 

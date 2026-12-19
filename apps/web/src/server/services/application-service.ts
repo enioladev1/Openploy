@@ -4,6 +4,7 @@ import { applicationServices, getOrgScopedProject, githubInstallations, services
 import type { ApplicationConfigInput, CreateServiceShellInput } from "@openploy/shared";
 import { db } from "../db";
 import { ForbiddenError, NotFoundError } from "../errors";
+import { resolveEnvironmentId } from "./environment-service";
 
 export async function createApplicationServiceShell(
   organizationId: string,
@@ -12,11 +13,12 @@ export async function createApplicationServiceShell(
 ) {
   const project = await getOrgScopedProject(db, organizationId, input.projectId);
   if (!project) throw new NotFoundError("Project not found");
+  const environmentId = await resolveEnvironmentId(input.projectId, input.environmentId);
 
   return db.transaction(async (tx) => {
     const [service] = await tx
       .insert(services)
-      .values({ projectId: input.projectId, name: input.name, type: "application", createdByUserId: userId })
+      .values({ projectId: input.projectId, environmentId, name: input.name, type: "application", createdByUserId: userId })
       .returning();
     if (!service) throw new Error("Failed to create service");
 

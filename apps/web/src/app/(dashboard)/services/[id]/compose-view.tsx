@@ -6,6 +6,7 @@ import { trpc } from "@/app/providers";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyTitle } from "@/components/ui/empty";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ResourcesPanel } from "./resources-panel";
 import { ComposeSourcePanel } from "./compose-source-panel";
 import { ContainerLogsPanel } from "./container-logs-panel";
 import { CronJobsPanel } from "./cron-jobs-panel";
@@ -21,6 +22,7 @@ const TABS = [
   { id: "deployments", label: "Deployments" },
   { id: "logs", label: "Container logs" },
   { id: "cron-jobs", label: "Scheduled tasks" },
+  { id: "resources", label: "Resources" },
 ] as const;
 
 function NotConfiguredYet() {
@@ -116,6 +118,9 @@ export function ComposeServiceView({ serviceId }: { serviceId: string }) {
 
       <TabsContent id="cron-jobs">
         {isConfigured && isExposed ? <CronJobsPanel serviceId={serviceId} /> : <NotConfiguredYet />}
+      </TabsContent>
+      <TabsContent id="resources">
+        <ResourcesPanel serviceId={serviceId} />
       </TabsContent>
     </Tabs>
   );

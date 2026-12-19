@@ -195,6 +195,40 @@ export async function updateServiceImage(name: string, image: string): Promise<v
   } as never);
 }
 
+/**
+ * Changes only a running service's CPU/memory ceilings, leaving the image,
+ * environment, mounts, networks, replica count and update order exactly as they
+ * are. Swarm replaces the service's tasks to apply it (a brief restart).
+ * null means "no cap" (Docker's 0). Returns false if there is no such service
+ * yet (never deployed) - the saved limits then apply on its first deploy.
+ */
+export async function setServiceResourceLimits(
+  name: string,
+  limits: { cpuLimit: number | null; memoryLimitMb: number | null },
+): Promise<boolean> {
+  const existing = await findServiceByName(name);
+  if (!existing?.ID) return false;
+  const service = getDockerClient().getService(existing.ID);
+  const current = await service.inspect();
+  const template = current.Spec.TaskTemplate;
+  await service.update({
+    ...current.Spec,
+    TaskTemplate: {
+      ...template,
+      Resources: {
+        ...template.Resources,
+        Limits: {
+          ...template.Resources?.Limits,
+          NanoCPUs: limits.cpuLimit === null ? 0 : Math.round(limits.cpuLimit * 1e9),
+          MemoryBytes: limits.memoryLimitMb === null ? 0 : limits.memoryLimitMb * 1024 * 1024,
+        },
+      },
+    },
+    version: current.Version.Index,
+  } as never);
+  return true;
+}
+
 export type ServiceRunState = "pending" | "running" | "failed" | "unknown";
 
 // Sorted by CreatedAt (task creation order), not UpdatedAt: during a rolling

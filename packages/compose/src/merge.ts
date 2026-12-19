@@ -57,6 +57,31 @@ export function mergeComposeConfig(doc: ComposeDocument, options: ComposeMergeOp
   return doc;
 }
 
+export interface ComposeResourceLimits {
+  /** Cores, e.g. 0.5; null leaves CPU as the compose file has it. */
+  cpuLimit: number | null;
+  /** Megabytes; null leaves memory as the compose file has it. */
+  memoryLimitMb: number | null;
+}
+
+/**
+ * Gives every service in the stack the platform's CPU/memory ceiling (the same
+ * numbers for each container, not a total to split). What the user set on the
+ * service wins over a limit written in the compose file, since it is the one
+ * they can see and change; a dimension left null keeps the file's own value.
+ */
+export function applyResourceLimits(doc: ComposeDocument, limits: ComposeResourceLimits): void {
+  if (limits.cpuLimit === null && limits.memoryLimitMb === null) return;
+
+  for (const service of Object.values(doc.services ?? {})) {
+    const deploy = (service.deploy ??= {}) as Record<string, unknown>;
+    const resources = (deploy.resources ??= {}) as Record<string, unknown>;
+    const caps = (resources.limits ??= {}) as Record<string, unknown>;
+    if (limits.cpuLimit !== null) caps.cpus = String(limits.cpuLimit);
+    if (limits.memoryLimitMb !== null) caps.memory = `${limits.memoryLimitMb}M`;
+  }
+}
+
 function coerceBooleansInPlace(obj: Record<string, unknown>): void {
   for (const [key, value] of Object.entries(obj)) {
     if (typeof value === "boolean") {

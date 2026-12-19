@@ -6,6 +6,7 @@ import { z } from "zod";
 
 export const JOB_DEPLOY_APPLICATION = "deploy-application";
 export const JOB_ROLLBACK_APPLICATION = "rollback-application";
+export const JOB_UPDATE_SERVICE_RESOURCES = "update-service-resources";
 export const JOB_PROVISION_DATABASE = "provision-database";
 export const JOB_DEPLOY_COMPOSE = "deploy-compose";
 export const JOB_JOIN_SERVER = "join-server";
@@ -38,6 +39,11 @@ export type DeployApplicationJob = z.infer<typeof deployApplicationJobSchema>;
 // the agent re-checks everything else against the database.
 export const rollbackApplicationJobSchema = z.object({ deploymentId: z.string().uuid() });
 export type RollbackApplicationJob = z.infer<typeof rollbackApplicationJobSchema>;
+
+// Applies a service's saved CPU/memory limits to its running containers. The
+// limits themselves are read from the database by the agent, not the payload.
+export const updateServiceResourcesJobSchema = z.object({ serviceId: z.string().uuid() });
+export type UpdateServiceResourcesJob = z.infer<typeof updateServiceResourcesJobSchema>;
 
 export const provisionDatabaseJobSchema = z.object({ serviceId: z.string().uuid(), deploymentId: z.string().uuid() });
 export type ProvisionDatabaseJob = z.infer<typeof provisionDatabaseJobSchema>;

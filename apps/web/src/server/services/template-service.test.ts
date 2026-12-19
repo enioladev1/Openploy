@@ -12,11 +12,15 @@ const state = {
 const getOrgScopedProjectMock = vi.fn();
 vi.mock("@openploy/db", () => ({
   getOrgScopedProject: (...args: any[]) => getOrgScopedProjectMock(...args),
-  services: { projectId: "projectId" },
+  services: { projectId: "projectId", environmentId: "environmentId" },
   users: { id: "id" },
   composeServices: { serviceId: "serviceId" },
 }));
 getOrgScopedProjectMock.mockImplementation(async () => state.project);
+
+vi.mock("./environment-service", () => ({
+  resolveEnvironmentId: async (_projectId: string, environmentId?: string) => environmentId ?? "env-default",
+}));
 
 const servicesFindManyMock = vi.fn();
 const composeUpdateSetMock = vi.fn();
@@ -91,7 +95,7 @@ describe("deployTemplate", () => {
     expect(createComposeServiceShellMock).toHaveBeenCalledWith(
       "org-1",
       "user-1",
-      { projectId: "project-1", name: "excalidraw" },
+      { projectId: "project-1", environmentId: "env-default", name: "excalidraw" },
       "excalidraw",
     );
   });
@@ -102,7 +106,7 @@ describe("deployTemplate", () => {
     expect(createComposeServiceShellMock).toHaveBeenCalledWith(
       "org-1",
       "user-1",
-      { projectId: "project-1", name: "excalidraw-2" },
+      { projectId: "project-1", environmentId: "env-default", name: "excalidraw-2" },
       "excalidraw",
     );
   });

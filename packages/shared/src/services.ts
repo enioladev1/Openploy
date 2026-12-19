@@ -13,6 +13,8 @@ export const hostnameSchema = z.string().max(253).regex(hostnamePattern, "Must b
 // then configured (repo, build settings, source) from the service detail page.
 export const createServiceShellInputSchema = z.object({
   projectId: z.string().uuid(),
+  // Which environment of the project to create it in; the project's default one when left out.
+  environmentId: z.string().uuid().optional(),
   name: z.string().min(1).max(200),
 });
 export type CreateServiceShellInput = z.infer<typeof createServiceShellInputSchema>;
@@ -168,6 +170,7 @@ export const databasePasswordSchema = z.string().min(8).max(128);
 
 const databaseServiceBase = z.object({
   projectId: z.string().uuid(),
+  environmentId: z.string().uuid().optional(),
   name: z.string().min(1).max(200),
   version: z.string().min(1).max(50),
 });

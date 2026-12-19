@@ -17,9 +17,10 @@ interface DeleteServiceButtonProps {
   serviceName: string;
   serviceType: "application" | "database" | "compose";
   projectId: string;
+  environmentId: string;
 }
 
-export function DeleteServiceButton({ serviceId, serviceName, serviceType, projectId }: DeleteServiceButtonProps) {
+export function DeleteServiceButton({ serviceId, serviceName, serviceType, projectId, environmentId }: DeleteServiceButtonProps) {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
   const [deleteVolumes, setDeleteVolumes] = useState(false);
@@ -27,7 +28,7 @@ export function DeleteServiceButton({ serviceId, serviceName, serviceType, proje
   const deleteMutation = trpc.services.delete.useMutation({
     onSuccess: () => {
       toast.success(`"${serviceName}" deleted`);
-      router.push(`/projects/${projectId}`);
+      router.push(`/projects/${projectId}?env=${environmentId}`);
     },
     onError: (err) => toast.error(err.message),
   });

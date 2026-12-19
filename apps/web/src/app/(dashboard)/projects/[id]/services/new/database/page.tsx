@@ -68,15 +68,16 @@ function PasswordField({ id, label, value, onChange }: PasswordFieldProps) {
 
 interface PageProps {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ name?: string }>;
+  searchParams: Promise<{ name?: string; env?: string }>;
 }
 
 export default function NewDatabaseServicePage({ params, searchParams }: PageProps) {
   const { id: projectId } = use(params);
-  const { name: nameParam } = use(searchParams);
+  const { name: nameParam, env: environmentId } = use(searchParams);
   const router = useRouter();
 
   const name = nameParam ?? "";
+  const projectHref = environmentId ? `/projects/${projectId}?env=${environmentId}` : `/projects/${projectId}`;
   const [engine, setEngine] = useState<"postgres" | "mysql" | "redis" | "clickhouse" | "mongodb" | "mariadb">("postgres");
   const [version, setVersion] = useState(ENGINE_VERSIONS.postgres![0]!);
   const [databaseName, setDatabaseName] = useState("openploy");
@@ -94,7 +95,7 @@ export default function NewDatabaseServicePage({ params, searchParams }: PagePro
 
   return (
     <div>
-      <LinkButton variant="link" href={`/projects/${projectId}`} className="mb-2 h-auto p-0">
+      <LinkButton variant="link" href={projectHref} className="mb-2 h-auto p-0">
         <HugeiconsIcon icon={ArrowLeft02Icon} size={14} strokeWidth={2} />
         Back
       </LinkButton>
@@ -107,11 +108,11 @@ export default function NewDatabaseServicePage({ params, searchParams }: PagePro
           e.preventDefault();
           if (databaseNameError || usernameError) return;
           if (engine === "redis") {
-            createDatabase.mutate({ projectId, name, engine, version, password });
+            createDatabase.mutate({ projectId, ...(environmentId ? { environmentId } : {}), name, engine, version, password });
           } else if (engine === "mysql" || engine === "mariadb") {
-            createDatabase.mutate({ projectId, name, engine, version, databaseName, username, password, rootPassword });
+            createDatabase.mutate({ projectId, ...(environmentId ? { environmentId } : {}), name, engine, version, databaseName, username, password, rootPassword });
           } else {
-            createDatabase.mutate({ projectId, name, engine, version, databaseName, username, password });
+            createDatabase.mutate({ projectId, ...(environmentId ? { environmentId } : {}), name, engine, version, databaseName, username, password });
           }
         }}
         className="max-w-lg"

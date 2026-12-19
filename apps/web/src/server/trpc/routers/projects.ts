@@ -19,18 +19,20 @@ export const projectsRouter = router({
     .input(z.object({ id: z.string().uuid() }))
     .query(({ ctx, input }) => getProject(ctx.auth.organizationId, input.id)),
 
+  // environmentId narrows to one environment's services; the service queries
+  // also filter by projectId, so an environment from another project matches nothing.
   listServices: protectedProcedure
-    .input(z.object({ id: z.string().uuid() }))
+    .input(z.object({ id: z.string().uuid(), environmentId: z.string().uuid().optional() }))
     .query(async ({ ctx, input }) => {
       await getProject(ctx.auth.organizationId, input.id);
-      return listServicesForProjectWithDeployStatus(input.id);
+      return listServicesForProjectWithDeployStatus(input.id, input.environmentId);
     }),
 
   listServiceLinks: protectedProcedure
-    .input(z.object({ id: z.string().uuid() }))
+    .input(z.object({ id: z.string().uuid(), environmentId: z.string().uuid().optional() }))
     .query(async ({ ctx, input }) => {
       await getProject(ctx.auth.organizationId, input.id);
-      return listServiceLinksForProject(input.id);
+      return listServiceLinksForProject(input.id, input.environmentId);
     }),
 
   create: writeProcedure

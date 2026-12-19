@@ -4,16 +4,17 @@ import { composeServices, getOrgScopedProject, services, users } from "@openploy
 import type { DeployTemplateInput } from "@openploy/shared";
 import { db } from "../db";
 import { NotFoundError } from "../errors";
+import { resolveEnvironmentId } from "./environment-service";
 import { createComposeServiceShell, setComposeSource, setExposedInnerService } from "./compose-service";
 import { generateNipIoDomain } from "./domain-service";
 import { setEnvVarsBulk } from "./env-var-service";
 import { getTemplateDefinition } from "./templates";
 import { resolveTemplateEnvVars, type EnvResolutionContext } from "./templates/resolve-env";
 
-/** Appends -2, -3, ... only if the plain template id is already taken in this project - most projects deploy a template once. */
-async function uniqueServiceName(projectId: string, base: string): Promise<string> {
+/** Appends -2, -3, ... only if the plain template id is already taken in this environment - most projects deploy a template once. */
+async function uniqueServiceName(environmentId: string, base: string): Promise<string> {
   const existing = await db.query.services.findMany({
-    where: eq(services.projectId, projectId),
+    where: eq(services.environmentId, environmentId),
     columns: { name: true },
   });
   const taken = new Set(existing.map((row) => row.name));
@@ -35,9 +36,10 @@ export async function deployTemplate(organizationId: string, userId: string, inp
   if (!project) throw new NotFoundError("Project not found");
 
   const template = getTemplateDefinition(input.templateId);
-  const name = await uniqueServiceName(input.projectId, template.id);
+  const environmentId = await resolveEnvironmentId(input.projectId, input.environmentId);
+  const name = await uniqueServiceName(environmentId, template.id);
 
-  const service = await createComposeServiceShell(organizationId, userId, { projectId: input.projectId, name }, template.id);
+  const service = await createComposeServiceShell(organizationId, userId, { projectId: input.projectId, environmentId, name }, template.id);
 
   // Domain first - some templates (n8n) need the generated host as one of
   // their own env var values.
