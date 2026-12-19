@@ -10,6 +10,12 @@ import { n8nTemplate } from "./n8n";
 import { pgadminTemplate } from "./pgadmin";
 import { phpmyadminTemplate } from "./phpmyadmin";
 import { supabaseTemplate } from "./supabase";
+import { giteaTemplate } from "./gitea";
+import { ollamaTemplate } from "./ollama";
+import { rabbitmqTemplate } from "./rabbitmq";
+import { uptimeKumaTemplate } from "./uptime-kuma";
+import { vaultwardenTemplate } from "./vaultwarden";
+import { wordpressTemplate } from "./wordpress";
 import type { TemplateDefinition } from "./types";
 
 export type { TemplateDefinition, TemplateEnvValue, TemplateEnvVarSpec, TemplateFile } from "./types";
@@ -24,6 +30,12 @@ const TEMPLATES: Record<TemplateId, TemplateDefinition> = {
   docuseal: docusealTemplate,
   glitchtip: glitchtipTemplate,
   supabase: supabaseTemplate,
+  gitea: giteaTemplate,
+  ollama: ollamaTemplate,
+  rabbitmq: rabbitmqTemplate,
+  "uptime-kuma": uptimeKumaTemplate,
+  vaultwarden: vaultwardenTemplate,
+  wordpress: wordpressTemplate,
 };
 
 export function getTemplateDefinition(id: TemplateId): TemplateDefinition {
