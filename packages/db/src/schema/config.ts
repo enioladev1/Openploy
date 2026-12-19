@@ -1,4 +1,4 @@
-import { boolean, index, integer, pgEnum, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
+import { boolean, index, integer, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
 import { id, timestamps } from "../columns";
 import { services } from "./services";
 
@@ -39,6 +39,29 @@ export const environmentVariables = pgTable(
     index("environment_variables_service_idx").on(table.serviceId),
     index("environment_variables_references_service_idx").on(table.referencesServiceId),
   ],
+);
+
+/**
+ * How the bulk env editor's text was written for one (service, scope): its
+ * comments, blank lines, spacing, quotes and the order of the variables. The
+ * variables themselves stay in environment_variables; this only lets the editor
+ * show them back the way the user typed them. Encrypted as a whole because a
+ * comment can hold anything (a commented-out password is common), and it never
+ * contains a variable's value.
+ */
+export const environmentVariableLayouts = pgTable(
+  "environment_variable_layouts",
+  {
+    id: id(),
+    serviceId: uuid("service_id")
+      .notNull()
+      .references(() => services.id, { onDelete: "cascade" }),
+    scope: envVarScopeEnum("scope").notNull(),
+    // JSON-encoded EncryptedSecret of a JSON EnvLayout (see packages/shared's env-parse.ts).
+    layoutEncrypted: text("layout_encrypted").notNull(),
+    ...timestamps(),
+  },
+  (table) => [uniqueIndex("environment_variable_layouts_service_scope_idx").on(table.serviceId, table.scope)],
 );
 
 export const certificateProviderEnum = pgEnum("certificate_provider", [

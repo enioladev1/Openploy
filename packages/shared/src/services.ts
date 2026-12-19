@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { envLayoutSchema } from "./env-parse";
 
 export const buildMethodSchema = z.enum(["dockerfile", "heroku-buildpacks"]);
 
@@ -91,6 +92,10 @@ export type SetEnvVarInput = z.infer<typeof setEnvVarInputSchema>;
 export const bulkSetEnvVarsInputSchema = z.object({
   serviceId: z.string().uuid(),
   scope: envVarScopeSchema,
+  // How the text was written (comments, blank lines, spacing, order) so it can
+  // be shown back the same. Left out by callers that have no text, like
+  // template provisioning, which then keeps whatever layout is already saved.
+  layout: envLayoutSchema.optional(),
   entries: z
     .array(
       z.object({

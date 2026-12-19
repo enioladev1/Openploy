@@ -5,6 +5,8 @@ const state = {
   inserted: [] as any[],
   updated: [] as any[],
   linkableServiceRows: [] as any[],
+  layoutUpserts: [] as any[],
+  savedLayout: null as any,
 };
 
 const encryptSecretMock = vi.fn((value: string) => ({ cipherText: `enc(${value})` }));
@@ -28,6 +30,9 @@ vi.mock("../db", () => ({
       },
       services: {
         findMany: (...args: any[]) => servicesFindManyMock(...args),
+      },
+      environmentVariableLayouts: {
+        findFirst: async () => state.savedLayout,
       },
     },
     insert: vi.fn((_table: any) => ({
@@ -64,13 +69,22 @@ vi.mock("../db", () => ({
       fn({
         delete: vi.fn(() => ({ where: async () => undefined })),
         update: vi.fn((_table: any) => ({ set: (values: any) => ({ where: async () => state.updated.push(values) }) })),
-        insert: vi.fn((_table: any) => ({ values: async (values: any) => state.inserted.push(values) })),
+        insert: vi.fn((_table: any) => ({
+          values: (values: any) => {
+            if ("layoutEncrypted" in values) {
+              return { onConflictDoUpdate: async (args: any) => void state.layoutUpserts.push({ values, set: args.set }) };
+            }
+            state.inserted.push(values);
+            return Promise.resolve();
+          },
+        })),
       }),
   },
 }));
 
 vi.mock("@openploy/db", () => ({
-  environmentVariables: { id: "id-col", serviceId: "service-id-col", scope: "scope-col", key: "key-col", referencesServiceId: "ref-col" },
+  environmentVariables: { id: "id-col", serviceId: "service-id-col", scope: "scope-col", key: "key-col", referencesServiceId: "ref-col", createdAt: "created-at-col" },
+  environmentVariableLayouts: { serviceId: "layout-service-col", scope: "layout-scope-col" },
   services: { id: "id-col", projectId: "project-id-col", type: "type-col", name: "name-col" },
   databaseServices: { serviceId: "service-id-col", engine: "engine-col" },
   auditLogs: { id: "id-col" },
@@ -78,7 +92,7 @@ vi.mock("@openploy/db", () => ({
   getServiceScopedEnvVar: vi.fn(),
 }));
 
-const { setEnvVar, setEnvVarsBulk, listEnvVars, listLinkableServices } = await import("./env-var-service");
+const { setEnvVar, setEnvVarsBulk, listEnvVars, listLinkableServices, revealEnvVarsByScope, getMaskedEnvText } = await import("./env-var-service");
 
 const organizationId = "018e5a3e-0000-7000-8000-000000000099";
 const appServiceId = "018e5a3e-0000-7000-8000-0000000000a1";
@@ -256,5 +270,108 @@ describe("listLinkableServices", () => {
 
   it("throws when the pointing service isn't in the caller's org", async () => {
     await expect(listLinkableServices(organizationId, "unknown-service")).rejects.toThrow(/not found/i);
+  });
+});
+
+describe("env editor layout", () => {
+  const encryptedValue = (plain: string) => JSON.stringify({ cipherText: `enc(${plain})` });
+  const layoutOf = (layout: unknown) => ({ layoutEncrypted: JSON.stringify({ cipherText: `enc(${JSON.stringify(layout)})` }) });
+
+  beforeEach(() => {
+    envVarsFindManyMock.mockReset();
+    state.inserted = [];
+    state.updated = [];
+    state.layoutUpserts = [];
+    state.savedLayout = null;
+  });
+
+  it("saves the layout encrypted, with no variable values in it, keeping only lines for variables being saved", async () => {
+    envVarsFindManyMock.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+
+    await setEnvVarsBulk(organizationId, "user-1", {
+      serviceId: appServiceId,
+      scope: "runtime",
+      entries: [{ key: "APP_NAME", value: "super-secret-value" }],
+      layout: [
+        { t: "raw", text: "# my comment" },
+        { t: "entry", key: "APP_NAME", pre: "APP_NAME = ", quote: '"', post: "" },
+        { t: "entry", key: "NOT_SAVED", pre: "NOT_SAVED=", quote: "", post: "" },
+        { t: "raw", text: "" },
+      ],
+    });
+
+    expect(state.layoutUpserts).toHaveLength(1);
+    const stored = state.layoutUpserts[0].values.layoutEncrypted as string;
+    expect(stored).toContain("enc(");
+    expect(stored).not.toContain("super-secret-value");
+    const saved = JSON.parse(JSON.parse(stored).cipherText.replace(/^enc\(|\)$/g, ""));
+    expect(saved.map((line: any) => line.t === "entry" ? line.key : line.text)).toEqual(["# my comment", "APP_NAME", ""]);
+  });
+
+  it("leaves a saved layout alone when the caller sends none (templates)", async () => {
+    envVarsFindManyMock.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+
+    await setEnvVarsBulk(organizationId, "user-1", { serviceId: appServiceId, scope: "runtime", entries: [{ key: "A", value: "1" }] });
+
+    expect(state.layoutUpserts).toEqual([]);
+  });
+
+  it("writes a variable once when the text names it twice - the last value wins", async () => {
+    envVarsFindManyMock.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+
+    await setEnvVarsBulk(organizationId, "user-1", {
+      serviceId: appServiceId,
+      scope: "runtime",
+      entries: [
+        { key: "A", value: "first" },
+        { key: "A", value: "second" },
+      ],
+    });
+
+    const inserts = state.inserted.filter((v) => "key" in v);
+    expect(inserts).toHaveLength(1);
+    expect(inserts[0].valueEncrypted).toContain("enc(second)");
+  });
+
+  it("reveals the text in the saved order with comments and blank lines, not in storage order", async () => {
+    state.savedLayout = layoutOf([
+      { t: "raw", text: "# app" },
+      { t: "entry", key: "APP_NAME", pre: "APP_NAME=", quote: "", post: "" },
+      { t: "raw", text: "" },
+      { t: "raw", text: "" },
+      { t: "entry", key: "DB_USERNAME", pre: "DB_USERNAME=", quote: "", post: "" },
+    ]);
+    // Stored the other way round on purpose.
+    envVarsFindManyMock.mockResolvedValueOnce([
+      { key: "DB_USERNAME", valueEncrypted: encryptedValue("root") },
+      { key: "APP_NAME", valueEncrypted: encryptedValue("Openploy") },
+    ]);
+
+    const result = await revealEnvVarsByScope(organizationId, "user-1", appServiceId, "runtime");
+
+    expect(result.text).toBe("# app\nAPP_NAME=Openploy\n\n\nDB_USERNAME=root");
+  });
+
+  it("falls back to listing the variables when the saved layout can't be read", async () => {
+    state.savedLayout = { layoutEncrypted: "not json" };
+    envVarsFindManyMock.mockResolvedValueOnce([{ key: "A", valueEncrypted: encryptedValue("1") }]);
+
+    const result = await revealEnvVarsByScope(organizationId, "user-1", appServiceId, "runtime");
+
+    expect(result.text).toBe("A=1");
+  });
+
+  it("shows the layout with every value hidden for the masked view", async () => {
+    state.savedLayout = layoutOf([
+      { t: "raw", text: "# keys" },
+      { t: "entry", key: "TOKEN", pre: "TOKEN=", quote: '"', post: "" },
+    ]);
+    envVarsFindManyMock.mockResolvedValueOnce([{ key: "TOKEN", valueEncrypted: encryptedValue("hunter2") }]);
+
+    const text = await getMaskedEnvText(appServiceId, "runtime");
+
+    expect(text).toBe('# keys\nTOKEN="' + "\u2022".repeat(12) + '"');
+    expect(text).not.toContain("hunter2");
+    expect(decryptSecretMock).not.toHaveBeenCalledWith({ cipherText: "enc(hunter2)" });
   });
 });

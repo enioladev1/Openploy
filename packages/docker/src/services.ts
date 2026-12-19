@@ -223,6 +223,19 @@ export async function getServiceRunState(name: string): Promise<ServiceRunState>
 }
 
 /**
+ * Why the service's latest task stopped, as Docker words it (for example
+ * "task: non-zero exit (1)"), or null if it didn't fail. Short and free of
+ * the container's own output - only Docker's own status text.
+ */
+export async function getServiceFailureReason(name: string): Promise<string | null> {
+  const latest = await getLatestTask(name);
+  const state = latest?.Status?.State;
+  if (state !== "failed" && state !== "rejected") return null;
+  const reason = latest?.Status?.Err ?? latest?.Status?.Message;
+  return reason ? String(reason).slice(0, 300) : null;
+}
+
+/**
  * Status.Timestamp is when the task's current task entered its current state
  * (set by Swarm the moment the container started, not when we happen to poll
  * it) - the same value Docker itself uses to compute a container's uptime, so

@@ -1,4 +1,4 @@
-import { getServiceRunningSince, waitForServiceRunState, type ServiceRunState } from "@openploy/docker";
+import { getServiceFailureReason, getServiceRunningSince, waitForServiceRunState, type ServiceRunState } from "@openploy/docker";
 import { JOB_CHECK_SERVICE_RUN_STATE } from "@openploy/shared";
 import { enqueueJob } from "@openploy/queue";
 import { createLogWriter } from "./log-writer";
@@ -49,6 +49,18 @@ export async function finalizeServiceRunState(
       `Container hasn't reported running yet (still starting - normal on a first image pull). Check the Container logs tab for its live output; status updates automatically once it's known.`,
     );
     watchForEventualRunState(serviceName, serviceId);
+  } else if (finalState === "failed") {
+    // The deployment itself (build, push, update) did succeed, which is why it
+    // is marked successful - but the app isn't running, and without this line
+    // the Deployments tab would say nothing about why the service shows failed.
+    const logWriter = createLogWriter(deploymentId, redact);
+    const reason = await getServiceFailureReason(serviceName).catch(() => null);
+    await logWriter.write(
+      "build",
+      `Deployed, but the app did not start: its container stopped with an error${reason ? ` (${reason})` : ""} and Docker stopped restarting it. ` +
+        `This is usually a problem in the app's own startup, such as a missing setting or a service it can't reach. ` +
+        `The Container logs tab shows what the app printed before it stopped.`,
+    );
   } else if (finalState === "unknown") {
     const logWriter = createLogWriter(deploymentId, redact);
     await logWriter.write("build", `Could not find a container for "${serviceName}".`);

@@ -1,8 +1,15 @@
 import "server-only";
-import { and, eq, inArray, isNotNull, isNull, ne } from "drizzle-orm";
-import { databaseServices, environmentVariables, getOrgScopedService, getServiceScopedEnvVar, services } from "@openploy/db";
+import { and, asc, eq, inArray, isNotNull, isNull, ne } from "drizzle-orm";
+import {
+  databaseServices,
+  environmentVariableLayouts,
+  environmentVariables,
+  getOrgScopedService,
+  getServiceScopedEnvVar,
+  services,
+} from "@openploy/db";
 import { decryptSecret, encryptSecret } from "@openploy/crypto";
-import type { BulkSetEnvVarsInput, SetEnvVarInput } from "@openploy/shared";
+import { envLayoutSchema, renderEnvFileText, type BulkSetEnvVarsInput, type EnvLayout, type SetEnvVarInput } from "@openploy/shared";
 import { logAuditEvent } from "../audit";
 import { db } from "../db";
 import { ForbiddenError, NotFoundError } from "../errors";
@@ -47,6 +54,55 @@ export async function listLinkableServices(organizationId: string, serviceId: st
     .orderBy(services.name);
 
   return rows;
+}
+
+const MASK = "\u2022".repeat(12);
+
+/** Stable order for variables that have no saved layout: oldest first (ties broken by id). */
+const BY_AGE = [asc(environmentVariables.createdAt), asc(environmentVariables.id)];
+
+/** The saved layout for one (service, scope), or null if there is none or it can't be read - the editor then just lists the variables. */
+async function loadLayout(serviceId: string, scope: "build" | "runtime"): Promise<EnvLayout | null> {
+  const row = await db.query.environmentVariableLayouts.findFirst({
+    where: and(eq(environmentVariableLayouts.serviceId, serviceId), eq(environmentVariableLayouts.scope, scope)),
+  });
+  if (!row) return null;
+  try {
+    const parsed = envLayoutSchema.safeParse(JSON.parse(decryptSecret(JSON.parse(row.layoutEncrypted))));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The text the bulk editor shows: the plain variables laid out the way the user
+ * wrote them. With `masked`, every value is replaced by dots, so the layout (and
+ * which variables exist) can be shown without sending a single secret to the
+ * browser. Linked variables aren't part of this text at all.
+ */
+async function renderEditorText(serviceId: string, scope: "build" | "runtime", options: { masked: boolean }): Promise<{ text: string; keys: string[] }> {
+  const [rows, layout] = await Promise.all([
+    db.query.environmentVariables.findMany({
+      where: and(
+        eq(environmentVariables.serviceId, serviceId),
+        eq(environmentVariables.scope, scope),
+        isNull(environmentVariables.referencesServiceId),
+      ),
+      orderBy: BY_AGE,
+    }),
+    loadLayout(serviceId, scope),
+  ]);
+  const entries = rows.map((row) => ({
+    key: row.key,
+    value: options.masked ? MASK : decryptSecret(JSON.parse(row.valueEncrypted!)),
+  }));
+  return { text: renderEnvFileText(entries, layout), keys: rows.map((row) => row.key) };
+}
+
+/** Same text as the editor shows once revealed, but with the values hidden. Callers must have resolved serviceId through getOrgScopedService. */
+export async function getMaskedEnvText(serviceId: string, scope: "build" | "runtime"): Promise<string> {
+  return (await renderEditorText(serviceId, scope, { masked: true })).text;
 }
 
 export async function setEnvVar(organizationId: string, actorUserId: string, input: SetEnvVarInput) {
@@ -123,7 +179,9 @@ export async function setEnvVarsBulk(organizationId: string, actorUserId: string
     ),
   });
   const existingByKey = new Map(existingRows.map((row) => [row.key, row]));
-  const nextKeys = new Set(input.entries.map((entry) => entry.key));
+  // The same key twice would insert two rows; the last one written wins, as in a .env file.
+  const entries = [...new Map(input.entries.map((entry) => [entry.key, entry])).values()];
+  const nextKeys = new Set(entries.map((entry) => entry.key));
 
   const linkedRows = await db.query.environmentVariables.findMany({
     where: and(
@@ -133,7 +191,7 @@ export async function setEnvVarsBulk(organizationId: string, actorUserId: string
     ),
   });
   const linkedKeys = new Set(linkedRows.map((row) => row.key));
-  const collidingKey = input.entries.find((entry) => linkedKeys.has(entry.key));
+  const collidingKey = entries.find((entry) => linkedKeys.has(entry.key));
   if (collidingKey) {
     throw new ForbiddenError(`"${collidingKey.key}" is linked to another service - remove the link before setting it here`);
   }
@@ -145,7 +203,7 @@ export async function setEnvVarsBulk(organizationId: string, actorUserId: string
       await tx.delete(environmentVariables).where(inArray(environmentVariables.id, keysToDelete));
     }
 
-    for (const entry of input.entries) {
+    for (const entry of entries) {
       const valueEncrypted = JSON.stringify(encryptSecret(entry.value));
       const existing = existingByKey.get(entry.key);
       if (existing) {
@@ -164,6 +222,19 @@ export async function setEnvVarsBulk(organizationId: string, actorUserId: string
       }
     }
 
+    if (input.layout) {
+      // Only lines for variables that are actually being saved; anything else the client sent is dropped.
+      const layout = input.layout.filter((line) => line.t === "raw" || nextKeys.has(line.key));
+      const layoutEncrypted = JSON.stringify(encryptSecret(JSON.stringify(layout)));
+      await tx
+        .insert(environmentVariableLayouts)
+        .values({ serviceId: input.serviceId, scope: input.scope, layoutEncrypted })
+        .onConflictDoUpdate({
+          target: [environmentVariableLayouts.serviceId, environmentVariableLayouts.scope],
+          set: { layoutEncrypted, updatedAt: new Date() },
+        });
+    }
+
     await logAuditEvent(tx, {
       organizationId,
       actorUserId,
@@ -172,14 +243,18 @@ export async function setEnvVarsBulk(organizationId: string, actorUserId: string
       targetId: input.serviceId,
       metadata: {
         scope: input.scope,
-        upserted: input.entries.map((entry) => entry.key),
+        upserted: entries.map((entry) => entry.key),
         deleted: existingRows.filter((row) => !nextKeys.has(row.key)).map((row) => row.key),
       },
     });
   });
 }
 
-/** Reveals every value for (serviceId, scope) at once, for the bulk editor's "reveal all" toggle. */
+/**
+ * Reveals every value for (serviceId, scope) at once, for the bulk editor's
+ * "reveal all" toggle - as the finished editor text, in the layout the user
+ * saved it in.
+ */
 export async function revealEnvVarsByScope(
   organizationId: string,
   actorUserId: string,
@@ -188,13 +263,7 @@ export async function revealEnvVarsByScope(
 ) {
   // Only plain rows - a reference row has no stored value to reveal, and
   // isn't part of the textarea this powers in the first place.
-  const rows = await db.query.environmentVariables.findMany({
-    where: and(
-      eq(environmentVariables.serviceId, serviceId),
-      eq(environmentVariables.scope, scope),
-      isNull(environmentVariables.referencesServiceId),
-    ),
-  });
+  const { text, keys } = await renderEditorText(serviceId, scope, { masked: false });
 
   await logAuditEvent(db, {
     organizationId,
@@ -202,14 +271,14 @@ export async function revealEnvVarsByScope(
     action: "env.reveal_all",
     targetType: "service",
     targetId: serviceId,
-    metadata: { scope, keys: rows.map((row) => row.key) },
+    metadata: { scope, keys },
   });
 
-  return rows.map((row) => ({ key: row.key, value: decryptSecret(JSON.parse(row.valueEncrypted!)) }));
+  return { text };
 }
 
 export async function listEnvVars(serviceId: string) {
-  const rows = await db.query.environmentVariables.findMany({ where: eq(environmentVariables.serviceId, serviceId) });
+  const rows = await db.query.environmentVariables.findMany({ where: eq(environmentVariables.serviceId, serviceId), orderBy: BY_AGE });
   const referencedServiceIds = [...new Set(rows.map((row) => row.referencesServiceId).filter((id): id is string => id !== null))];
   const referencedServices =
     referencedServiceIds.length > 0

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Delete02Icon, LinkSquare01Icon, PlusSignIcon, ViewIcon } from "@hugeicons/core-free-icons";
 import { toast } from "sonner";
-import { type EnvVarReferenceField, formatEnvFileText, parseEnvFileText } from "@openploy/shared";
+import { type EnvVarReferenceField, parseEnvFile } from "@openploy/shared";
 import { trpc } from "@/app/providers";
 import { HighlightedEnvTextarea } from "@/components/highlighted-env-textarea";
 import { Badge } from "@/components/ui/badge";
@@ -154,6 +154,8 @@ function LinkVariableDialog({ serviceId, scope, onClose }: { serviceId: string; 
 export function EnvVarScopeEditor({ serviceId, scope, title }: EnvVarScopeEditorProps) {
   const utils = trpc.useUtils();
   const list = trpc.envVars.list.useQuery({ serviceId });
+  // The saved text with every value dots: the user's comments, blank lines and order, no secrets.
+  const maskedView = trpc.envVars.maskedText.useQuery({ serviceId, scope });
   const revealAll = trpc.envVars.revealAllByScope.useMutation();
   const setBulk = trpc.envVars.setBulk.useMutation();
   const deleteVar = trpc.envVars.delete.useMutation({
@@ -168,15 +170,17 @@ export function EnvVarScopeEditor({ serviceId, scope, title }: EnvVarScopeEditor
   const allScopedVars = (list.data ?? []).filter((v) => v.scope === scope);
   const plainVars = allScopedVars.filter((v) => !v.referencesServiceId);
   const linkedVars = allScopedVars.filter((v) => v.referencesServiceId);
-  const maskedText = plainVars.map((v) => `${v.key}=${"•".repeat(12)}`).join("\n");
+  // Until the saved layout arrives, fall back to just the names.
+  const maskedText = maskedView.data?.text ?? plainVars.map((v) => `${v.key}=${"•".repeat(12)}`).join("\n");
 
   const editable = revealed || plainVars.length === 0;
-  const textareaValue = draftText ?? (editable ? "" : maskedText);
+  // With no variables yet the box is editable, but may still hold saved comments (no values to hide).
+  const textareaValue = draftText ?? maskedText;
 
   async function handleReveal() {
     try {
-      const values = await revealAll.mutateAsync({ serviceId, scope });
-      setDraftText(formatEnvFileText(values));
+      const { text } = await revealAll.mutateAsync({ serviceId, scope });
+      setDraftText(text);
       setRevealed(true);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to reveal");
@@ -184,11 +188,12 @@ export function EnvVarScopeEditor({ serviceId, scope, title }: EnvVarScopeEditor
   }
 
   async function handleSave() {
-    const entries = parseEnvFileText(textareaValue);
+    // The layout (comments, blank lines, spacing, order) is saved too, so the text comes back exactly as typed.
+    const { entries, layout } = parseEnvFile(textareaValue);
     try {
-      await setBulk.mutateAsync({ serviceId, scope, entries });
-      await utils.envVars.list.invalidate({ serviceId });
-      setDraftText(formatEnvFileText(entries));
+      await setBulk.mutateAsync({ serviceId, scope, entries, layout });
+      await Promise.all([utils.envVars.list.invalidate({ serviceId }), utils.envVars.maskedText.invalidate({ serviceId, scope })]);
+      // The text stays as the user typed it - it is not rebuilt from the parsed variables.
       // Otherwise a save from the zero-vars empty state (editable via the
       // scopedVars.length===0 branch, not via `revealed`) would immediately
       // snap back to a masked read-only view the instant the list refetches

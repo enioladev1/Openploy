@@ -5,6 +5,7 @@ import { getOrgScopedService } from "@openploy/db";
 import { bulkSetEnvVarsInputSchema, envVarScopeSchema, setEnvVarInputSchema } from "@openploy/shared";
 import {
   deleteEnvVar,
+  getMaskedEnvText,
   listEnvVars,
   listLinkableServices,
   revealEnvVar,
@@ -39,6 +40,15 @@ export const envVarsRouter = router({
     await setEnvVarsBulk(ctx.auth.organizationId, ctx.auth.userId, input);
     return { success: true };
   }),
+
+  // The editor's text with every value hidden - the saved layout (comments, blank
+  // lines, order) without any secret. No audit entry: nothing sensitive is returned.
+  maskedText: protectedProcedure
+    .input(z.object({ serviceId: z.string().uuid(), scope: envVarScopeSchema }))
+    .query(async ({ ctx, input }) => {
+      await requireOrgScopedService(ctx.auth.organizationId, input.serviceId);
+      return { text: await getMaskedEnvText(input.serviceId, input.scope) };
+    }),
 
   reveal: writeProcedure
     .input(z.object({ serviceId: z.string().uuid(), envVarId: z.string().uuid() }))
