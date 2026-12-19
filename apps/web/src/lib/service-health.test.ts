@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countByHealth, describeHealth, formatAge, healthBucket, sortByAttention, sortForStrip } from "./service-health";
+import { countByHealth, describeHealth, formatAge, formatUptime, healthBucket, sortByAttention, sortForStrip } from "./service-health";
 
 const svc = (runtimeStatus: string, isDeploying = false, name = runtimeStatus) => ({ runtimeStatus, isDeploying, name });
 
@@ -85,5 +85,36 @@ describe("formatAge", () => {
     expect(formatAge(3 * 3_600_000 + 59 * 60_000)).toBe("3h");
     expect(formatAge(50 * 3_600_000)).toBe("2d");
     expect(formatAge(-1)).toBe("<1m");
+  });
+});
+
+describe("formatUptime", () => {
+  const MIN = 60_000;
+  const HOUR = 60 * MIN;
+  const DAY = 24 * HOUR;
+
+  it("shows minutes under an hour, and <1m for the first minute", () => {
+    expect(formatUptime(10_000)).toBe("<1m");
+    expect(formatUptime(14 * MIN)).toBe("14m");
+    expect(formatUptime(59 * MIN + 59_000)).toBe("59m");
+    expect(formatUptime(-1)).toBe("<1m");
+  });
+
+  it("keeps the minutes next to the hours", () => {
+    expect(formatUptime(HOUR)).toBe("1h");
+    expect(formatUptime(3 * HOUR + 12 * MIN)).toBe("3h 12m");
+  });
+
+  it("switches to days at 24 hours instead of counting hours", () => {
+    expect(formatUptime(23 * HOUR + 59 * MIN)).toBe("23h 59m");
+    expect(formatUptime(DAY)).toBe("1d");
+    expect(formatUptime(DAY + 5 * MIN)).toBe("1d 5m");
+    expect(formatUptime(2 * DAY)).toBe("2d");
+  });
+
+  it("lists days, hours and minutes together, dropping the ones that are zero", () => {
+    expect(formatUptime(2 * DAY + 4 * HOUR + 30 * MIN)).toBe("2d 4h 30m");
+    expect(formatUptime(2 * DAY + 4 * HOUR)).toBe("2d 4h");
+    expect(formatUptime(40 * DAY + 3 * MIN)).toBe("40d 3m");
   });
 });

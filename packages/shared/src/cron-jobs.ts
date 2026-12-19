@@ -36,3 +36,6 @@ export const updateCronJobInputSchema = z.object({
   cronExpression: cronExpressionSchema,
 });
 export type UpdateCronJobInput = z.infer<typeof updateCronJobInputSchema>;
+
+/** How many of a scheduled task's most recent runs the run history shows. */
+export const CRON_RUN_HISTORY_LIMIT = 10;

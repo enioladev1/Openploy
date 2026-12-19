@@ -1,4 +1,4 @@
-import { boolean, pgEnum, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
+import { bigint, boolean, pgEnum, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
 import { id, timestamps } from "../columns";
 import { certificates } from "./config";
 
@@ -53,5 +53,24 @@ export const platformSettings = pgTable("platform_settings", {
   currentWebVersion: varchar("current_web_version", { length: 50 }),
   currentAgentVersion: varchar("current_agent_version", { length: 50 }),
   latestVersion: varchar("latest_version", { length: 50 }),
+  // Automatic Docker cleanup (apps/agent's check-auto-prune / run-auto-prune
+  // workers). On by default, daily at midnight server time, so a fresh install
+  // never fills its disk with old images and build cache. What it removes is
+  // deliberately narrow - see packages/docker's pruneUnusedImages: nothing a
+  // service (even a stopped one) still needs, and never a volume.
+  autoPruneEnabled: boolean("auto_prune_enabled").notNull().default(true),
+  // 5-field cron, evaluated in the agent's own (server) time zone.
+  autoPruneSchedule: varchar("auto_prune_schedule", { length: 100 }).notNull().default("0 0 * * *"),
+  autoPruneImages: boolean("auto_prune_images").notNull().default(true),
+  autoPruneContainers: boolean("auto_prune_containers").notNull().default(true),
+  autoPruneBuildCache: boolean("auto_prune_build_cache").notNull().default(true),
+  // When the next cleanup is due. Null means "not worked out yet" (just
+  // enabled, or the schedule just changed) - the agent derives it from now on
+  // its next tick, so turning this on never triggers an immediate cleanup.
+  autoPruneNextRunAt: timestamp("auto_prune_next_run_at", { withTimezone: true }),
+  autoPruneLastRunAt: timestamp("auto_prune_last_run_at", { withTimezone: true }),
+  autoPruneLastStatus: varchar("auto_prune_last_status", { length: 20 }).$type<"success" | "failed">(),
+  autoPruneLastReclaimedBytes: bigint("auto_prune_last_reclaimed_bytes", { mode: "number" }),
+  autoPruneLastError: text("auto_prune_last_error"),
   ...timestamps(),
 });

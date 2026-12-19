@@ -98,3 +98,17 @@ export function formatAge(ms: number): string {
   if (hours < 24) return `${hours}h`;
   return `${Math.floor(hours / 24)}d`;
 }
+
+/**
+ * Uptime with every unit that matters, largest first, zeros dropped:
+ * "<1m", "14m", "3h 12m", "1d 5m", "2d 4h 30m". Unlike formatAge it never
+ * folds hours into days, so 48 hours reads "2d" and 24h 5m reads "1d 5m".
+ */
+export function formatUptime(ms: number): string {
+  const totalMinutes = Math.floor(Math.max(0, ms) / 60_000);
+  if (totalMinutes < 1) return "<1m";
+  const days = Math.floor(totalMinutes / 1440);
+  const hours = Math.floor((totalMinutes % 1440) / 60);
+  const minutes = totalMinutes % 60;
+  return [days > 0 ? `${days}d` : "", hours > 0 ? `${hours}h` : "", minutes > 0 ? `${minutes}m` : ""].filter(Boolean).join(" ");
+}

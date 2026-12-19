@@ -1,5 +1,6 @@
 import {
   JOB_CHECK_CERTIFICATE_STATUS,
+  JOB_CHECK_AUTO_PRUNE,
   JOB_CHECK_DISK_USAGE,
   JOB_CHECK_DUE_BACKUPS,
   JOB_CHECK_DUE_CRON_JOBS,
@@ -12,6 +13,7 @@ import {
   JOB_PERFORM_PLATFORM_UPDATE,
   JOB_PROVISION_DATABASE,
   JOB_PRUNE_DOCKER_RESOURCES,
+  JOB_RUN_AUTO_PRUNE,
   JOB_RELOAD_SERVICE,
   JOB_REMOVE_DOMAIN_CONFIG,
   JOB_REMOVE_ORPHANED_VOLUME,
@@ -45,6 +47,7 @@ import {
 } from "@openploy/shared";
 import { registerJobWorker, scheduleJob } from "@openploy/queue";
 import { processCheckCertificateStatusJob } from "./workers/check-certificate-status";
+import { processCheckAutoPruneJob } from "./workers/check-auto-prune";
 import { processCheckDiskUsageJob } from "./workers/check-disk-usage";
 import { processCheckDueBackupsJob } from "./workers/check-due-backups";
 import { processCheckDueCronJobsJob } from "./workers/check-due-cron-jobs";
@@ -57,6 +60,7 @@ import { processJoinServerJob } from "./workers/join-server";
 import { processProvisionDatabaseJob } from "./workers/provision-database";
 import { processPerformPlatformUpdateJob } from "./workers/perform-platform-update";
 import { processPruneDockerResourcesJob } from "./workers/prune-docker-resources";
+import { processRunAutoPruneJob } from "./workers/run-auto-prune";
 import { processReloadServiceJob } from "./workers/reload-service";
 import { processRemoveDomainConfigJob } from "./workers/remove-domain-config";
 import { processRemoveOrphanedVolumeJob } from "./workers/remove-orphaned-volume";
@@ -163,6 +167,20 @@ async function main() {
     await processPruneDockerResourcesJob(pruneDockerResourcesJobSchema.parse(data));
   });
 
+  await registerJobWorker(JOB_CHECK_AUTO_PRUNE, async () => {
+    await processCheckAutoPruneJob();
+  });
+
+  // Pruning a few GB of build cache and images can outlive pg-boss's
+  // 15-minute default on a slow disk, same as the deploy and backup jobs.
+  await registerJobWorker(
+    JOB_RUN_AUTO_PRUNE,
+    async () => {
+      await processRunAutoPruneJob();
+    },
+    { expireInHours: 2 },
+  );
+
   await registerJobWorker(JOB_REMOVE_ORPHANED_VOLUME, async (data: unknown) => {
     await processRemoveOrphanedVolumeJob(removeOrphanedVolumeJobSchema.parse(data));
   });
@@ -225,6 +243,10 @@ async function main() {
   // Every minute, not 15 - user cron expressions can be minute-granular
   // (e.g. "*/5 * * * *"), so the tick itself must be at least that fine.
   await scheduleJob(JOB_CHECK_DUE_CRON_JOBS, "* * * * *");
+
+  // Every minute, like the cron-job tick: the saved cleanup schedule can be
+  // any hour:minute, so the tick has to be at least that fine.
+  await scheduleJob(JOB_CHECK_AUTO_PRUNE, "* * * * *");
 
   // Hourly - a cheap manifest HEAD, no image pull.
   await scheduleJob(JOB_CHECK_PLATFORM_UPDATE, "0 * * * *");

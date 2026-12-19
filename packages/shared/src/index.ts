@@ -3,6 +3,7 @@ export * from "./auth";
 export * from "./backups";
 export * from "./cron-jobs";
 export * from "./db-connection";
+export * from "./disk-usage";
 export * from "./env-parse";
 export * from "./jobs";
 export * from "./notifications";

@@ -6,6 +6,7 @@ const state = {
   service: null as any,
   listRows: [] as any[],
   runRows: [] as any[],
+  lastRunsQuery: null as any,
   inserted: [] as any[],
   updates: [] as any[],
   deletes: [] as any[],
@@ -21,7 +22,10 @@ vi.mock("../db", () => ({
         findMany: vi.fn(async () => state.listRows),
       },
       serviceCronJobRuns: {
-        findMany: vi.fn(async () => state.runRows),
+        findMany: vi.fn(async (query: unknown) => {
+          state.lastRunsQuery = query;
+          return state.runRows;
+        }),
       },
     },
     insert: vi.fn(() => ({
@@ -210,6 +214,15 @@ describe("cron-job-service", () => {
       state.runRows = [{ id: "run-1", command: "php artisan migrate", status: "success", output: "ok" }];
 
       await expect(listCronJobRuns(organizationId, cronJobId)).resolves.toEqual(state.runRows);
+    });
+
+    it("asks for only the 10 most recent runs", async () => {
+      state.cronJob = { id: cronJobId, serviceId };
+      state.service = { id: serviceId };
+
+      await listCronJobRuns(organizationId, cronJobId);
+
+      expect(state.lastRunsQuery.limit).toBe(10);
     });
   });
 });

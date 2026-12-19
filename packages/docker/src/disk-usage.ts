@@ -3,7 +3,14 @@ import { getDockerClient } from "./client";
 // Docker's own /system/df response shape (dockerode's own .df() types this as
 // `any`) - only the fields this module actually reads are declared.
 interface RawDiskUsage {
-  Images: Array<{ Size?: number; Containers?: number }>;
+  Images: Array<{
+    Id?: string;
+    RepoTags?: string[] | null;
+    Created?: number;
+    Size?: number;
+    SharedSize?: number;
+    Containers?: number;
+  }>;
   Containers: Array<{ SizeRootFs?: number; State?: string }>;
   Volumes: Array<{ Name: string; UsageData?: { Size?: number; RefCount?: number } | null }>;
   BuildCache: Array<{ Size?: number; InUse?: boolean }>;
@@ -80,23 +87,103 @@ export interface PruneResult {
   count: number;
 }
 
-/** Only ever removes containers already in "exited"/"created" state - Docker itself never lets this touch a running container. */
-export async function pruneStoppedContainers(): Promise<PruneResult> {
+/**
+ * Only ever removes containers already in "exited"/"created" state - Docker itself never lets this touch a running container.
+ * `olderThanSeconds` leaves recently stopped ones alone (e.g. a crash-looping service's last attempts, still useful for debugging).
+ */
+export async function pruneStoppedContainers(options: { olderThanSeconds?: number } = {}): Promise<PruneResult> {
   const docker = getDockerClient();
-  const result = await docker.pruneContainers();
+  const result = await docker.pruneContainers(
+    options.olderThanSeconds ? { filters: { until: [`${options.olderThanSeconds}s`] } } : {},
+  );
   return { reclaimedBytes: result.SpaceReclaimed ?? 0, count: result.ContainersDeleted?.length ?? 0 };
 }
 
 /**
- * `all` widens from "dangling only" (untagged, orphaned layers) to every
- * image not referenced by any container - including old, no-longer-running
- * deployment image tags (each deploy tags a new image; the previous one only
- * survives as long as something still references it).
+ * Image IDs that a Swarm service still points at, running or not.
+ *
+ * Docker's own "unused" check only looks at containers. This platform's
+ * "Stop" scales a service to 0, which leaves it with no container at all but
+ * still needing its image to start again - so by Docker's notion that image
+ * is unused, and a plain `docker image prune -a` would delete it. The
+ * service spec is the real record of what's still wanted.
  */
-export async function pruneUnusedImages(options: { all?: boolean } = {}): Promise<PruneResult> {
+async function getServiceReferencedImageIds(): Promise<Set<string>> {
   const docker = getDockerClient();
-  const result = await docker.pruneImages(options.all ? { filters: { dangling: ["false"] } } : {});
-  return { reclaimedBytes: result.SpaceReclaimed ?? 0, count: result.ImagesDeleted?.length ?? 0 };
+  const services = await docker.listServices();
+  const ids = new Set<string>();
+  for (const service of services) {
+    const taskTemplate = service.Spec?.TaskTemplate as { ContainerSpec?: { Image?: string } } | undefined;
+    const ref = taskTemplate?.ContainerSpec?.Image;
+    if (!ref) continue;
+    // "name:tag@sha256:..." - try the pinned form and the plain name:tag, whichever this host knows.
+    for (const candidate of new Set([ref, ref.split("@")[0]!])) {
+      try {
+        const info = await docker.getImage(candidate).inspect();
+        ids.add(info.Id);
+      } catch {
+        // Not on this host (or not resolvable) - nothing to protect.
+      }
+    }
+  }
+  return ids;
+}
+
+const MAX_IMAGE_PRUNE_PASSES = 5;
+
+/**
+ * Removes images nothing is using: no container (running or stopped) and no
+ * Swarm service (including ones scaled to 0) references them.
+ *
+ * `includeTagged` widens from untagged leftovers to old deployment images
+ * (each deploy tags a new image; the previous tag survives until pruned).
+ * `minAgeSeconds` skips images created that recently, so an image that was
+ * just built or pulled for a deploy still in flight isn't removed before
+ * its service is pointed at it.
+ *
+ * Done in passes: removing a child image is what frees its parent layers.
+ * reclaimedBytes is an estimate from the removed images' unshared size.
+ */
+export async function pruneUnusedImages(
+  options: { includeTagged?: boolean; minAgeSeconds?: number } = {},
+): Promise<PruneResult> {
+  const docker = getDockerClient();
+  const protectedIds = await getServiceReferencedImageIds();
+  const nowSeconds = Math.floor(Date.now() / 1000);
+
+  let reclaimedBytes = 0;
+  let count = 0;
+  for (let pass = 0; pass < MAX_IMAGE_PRUNE_PASSES; pass++) {
+    const raw = (await docker.df()) as RawDiskUsage;
+    let removedThisPass = 0;
+
+    for (const image of raw.Images ?? []) {
+      if (!image.Id || protectedIds.has(image.Id)) continue;
+      if (image.Containers !== 0) continue; // in use - or Docker didn't report it, so assume it is
+      if (options.minAgeSeconds && nowSeconds - (image.Created ?? 0) < options.minAgeSeconds) continue;
+
+      const tags = (image.RepoTags ?? []).filter((tag) => tag !== "<none>:<none>");
+      if (tags.length > 0 && !options.includeTagged) continue;
+
+      try {
+        // Removing every tag deletes the image; an untagged one is removed by ID.
+        if (tags.length > 0) {
+          for (const tag of tags) await docker.getImage(tag).remove();
+        } else {
+          await docker.getImage(image.Id).remove();
+        }
+        removedThisPass++;
+        count++;
+        reclaimedBytes += Math.max(0, (image.Size ?? 0) - Math.max(0, image.SharedSize ?? 0));
+      } catch {
+        // A child image still depends on it, or something grabbed it meanwhile - the next pass or run gets it.
+      }
+    }
+
+    if (removedThisPass === 0) break;
+  }
+
+  return { reclaimedBytes, count };
 }
 
 /**

@@ -1,3 +1,4 @@
+import { SettingsPageHeader } from "@/components/settings-page-header";
 import { getAuth } from "@/server/get-auth";
 import { MonitoringPanel } from "./monitoring-panel";
 
@@ -6,8 +7,8 @@ export default async function MonitoringPage() {
   if (!auth) return null;
 
   return (
-    <div>
-      <h1 className="mb-6 text-xl font-heading font-semibold">Monitoring</h1>
+    <div className="max-w-6xl">
+      <SettingsPageHeader title="Monitoring" description="How busy this server is right now." />
       {auth.role === "owner" ? (
         <MonitoringPanel />
       ) : (

@@ -9,3 +9,8 @@ export function formatDuration(ms: number): string {
   if (minutes > 0) return `${minutes}m ${seconds}s`;
   return `${seconds}s`;
 }
+
+/** Like formatDuration, but a run that finished within a second reads "<1s" instead of "0s" - which looks like it never ran. */
+export function formatRunDuration(ms: number): string {
+  return ms < 1000 ? "<1s" : formatDuration(ms);
+}

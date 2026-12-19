@@ -1,3 +1,4 @@
+import { SettingsPageHeader } from "@/components/settings-page-header";
 import { getAuth } from "@/server/get-auth";
 import { AuditLogPanel } from "./audit-log-panel";
 
@@ -6,8 +7,8 @@ export default async function AuditLogPage() {
   if (!auth) return null;
 
   return (
-    <div>
-      <h1 className="mb-6 text-xl font-heading font-semibold">Audit log</h1>
+    <div className="max-w-5xl">
+      <SettingsPageHeader title="Audit log" description="Every sensitive action taken on this installation, newest first." />
       {auth.role === "owner" ? (
         <AuditLogPanel />
       ) : (

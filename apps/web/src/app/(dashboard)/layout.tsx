@@ -16,12 +16,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
     <SidebarProvider>
       <InsecureConnectionBanner />
       <DashboardSidebar />
-      <SidebarInset>
+      <SidebarInset className="min-w-0">
         <header className="flex items-center justify-between gap-2 border-b px-4 py-3">
           <SidebarTrigger />
           <ThemeToggle />
         </header>
-        <main className="p-6">{children}</main>
+        <main className="min-w-0 p-6">{children}</main>
       </SidebarInset>
     </SidebarProvider>
   );

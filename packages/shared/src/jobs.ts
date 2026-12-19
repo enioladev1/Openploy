@@ -26,6 +26,8 @@ export const JOB_CHECK_DUE_CRON_JOBS = "check-due-cron-jobs";
 export const JOB_RUN_CRON_JOB = "run-cron-job";
 export const JOB_DISPATCH_NOTIFICATION = "dispatch-notification";
 export const JOB_SET_ACME_EMAIL = "set-acme-email";
+export const JOB_CHECK_AUTO_PRUNE = "check-auto-prune";
+export const JOB_RUN_AUTO_PRUNE = "run-auto-prune";
 
 export const deployApplicationJobSchema = z.object({ deploymentId: z.string().uuid() });
 export type DeployApplicationJob = z.infer<typeof deployApplicationJobSchema>;
@@ -208,3 +210,13 @@ export type CheckPlatformUpdateJob = z.infer<typeof checkPlatformUpdateJobSchema
 export const JOB_PERFORM_PLATFORM_UPDATE = "perform-platform-update";
 export const performPlatformUpdateJobSchema = z.object({ version: z.string() });
 export type PerformPlatformUpdateJob = z.infer<typeof performPlatformUpdateJobSchema>;
+
+// Every minute, like check-due-cron-jobs: looks at the saved auto-prune
+// schedule and enqueues run-auto-prune when it's due. No payload.
+export const checkAutoPruneJobSchema = z.object({});
+export type CheckAutoPruneJob = z.infer<typeof checkAutoPruneJobSchema>;
+
+// No payload either - what to clean comes from the saved settings when the
+// job runs, so "Clean now" and a scheduled run always do the same thing.
+export const runAutoPruneJobSchema = z.object({});
+export type RunAutoPruneJob = z.infer<typeof runAutoPruneJobSchema>;

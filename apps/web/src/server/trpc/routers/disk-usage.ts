@@ -1,10 +1,14 @@
 import "server-only";
 import { z } from "zod";
+import { autoPruneSettingsInputSchema } from "@openploy/shared";
 import {
+  getAutoPruneSettings,
   getLatestDiskUsageSnapshot,
+  requestAutoPruneNow,
   requestDiskUsageCheck,
   requestPruneDockerResources,
   requestRemoveOrphanedVolume,
+  updateAutoPruneSettings,
 } from "../../services/disk-usage-service";
 import { ownerProcedure, router } from "../trpc";
 
@@ -33,6 +37,18 @@ export const diskUsageRouter = router({
 
   pruneBuildCache: ownerProcedure.mutation(async () => {
     await requestPruneDockerResources("buildCache", false);
+    return { success: true };
+  }),
+
+  getAutoPrune: ownerProcedure.query(() => getAutoPruneSettings()),
+
+  setAutoPrune: ownerProcedure.input(autoPruneSettingsInputSchema).mutation(async ({ ctx, input }) => {
+    await updateAutoPruneSettings(ctx.auth.organizationId, ctx.auth.userId, input);
+    return { success: true };
+  }),
+
+  runAutoPruneNow: ownerProcedure.mutation(async () => {
+    await requestAutoPruneNow();
     return { success: true };
   }),
 

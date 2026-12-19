@@ -1,7 +1,7 @@
 import "server-only";
 import { desc, eq } from "drizzle-orm";
 import { getOrgScopedService, serviceCronJobRuns, serviceCronJobs } from "@openploy/db";
-import { JOB_RUN_CRON_JOB, type CreateCronJobInput, type UpdateCronJobInput } from "@openploy/shared";
+import { CRON_RUN_HISTORY_LIMIT, JOB_RUN_CRON_JOB, type CreateCronJobInput, type UpdateCronJobInput } from "@openploy/shared";
 import { enqueueJob } from "@openploy/queue";
 import { db } from "../db";
 import { NotFoundError, ValidationError } from "../errors";
@@ -76,6 +76,6 @@ export async function listCronJobRuns(organizationId: string, cronJobId: string)
   return db.query.serviceCronJobRuns.findMany({
     where: eq(serviceCronJobRuns.cronJobId, cronJobId),
     orderBy: [desc(serviceCronJobRuns.startedAt)],
-    limit: 50,
+    limit: CRON_RUN_HISTORY_LIMIT,
   });
 }

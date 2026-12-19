@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Clock01Icon, ClockAddIcon, Delete02Icon, Edit02Icon, HistoryIcon, PlayIcon } from "@hugeicons/core-free-icons";
+import { Clock01Icon, ClockAddIcon, Delete02Icon, Edit02Icon, HistoryIcon, PlayIcon, Timer02Icon } from "@hugeicons/core-free-icons";
+import { CRON_RUN_HISTORY_LIMIT } from "@openploy/shared";
 import { toast } from "sonner";
 import { trpc } from "@/app/providers";
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { StatusBadge } from "@/components/status-badge";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { formatRunDuration } from "@/lib/format-duration";
 
 const SCHEDULE_PRESETS = [
   { value: "* * * * *", label: "Every minute" },
@@ -157,6 +159,25 @@ function CronJobFormDialog({ serviceId, editTarget, onClose }: { serviceId: stri
   );
 }
 
+/** How long a run took: start to finish, or the time so far while it is still running. "-" if it never recorded a finish. */
+function RunDuration({ status, startedAt, finishedAt }: { status: string; startedAt: string | Date; finishedAt: string | Date | null }) {
+  const start = new Date(startedAt).getTime();
+  let label: string;
+  if (finishedAt) {
+    label = formatRunDuration(new Date(finishedAt).getTime() - start);
+  } else if (status === "running") {
+    label = `${formatRunDuration(Date.now() - start)} so far`;
+  } else {
+    label = "-";
+  }
+  return (
+    <span className="flex shrink-0 items-center gap-1 text-sm text-muted-foreground tabular-nums" title="Time the run took">
+      <HugeiconsIcon icon={Timer02Icon} size={14} strokeWidth={2} />
+      {label}
+    </span>
+  );
+}
+
 function CronJobHistoryDialog({ cronJobId, name, onClose }: { cronJobId: string; name: string; onClose: () => void }) {
   const runs = trpc.cronJobs.listRuns.useQuery({ cronJobId }, { refetchInterval: 4000 });
   const [expandedRunId, setExpandedRunId] = useState<string | null>(null);
@@ -165,7 +186,9 @@ function CronJobHistoryDialog({ cronJobId, name, onClose }: { cronJobId: string;
     <Dialog isOpen onOpenChange={(open) => !open && onClose()} className="sm:max-w-lg">
       <DialogHeader>
         <DialogTitle>Run history</DialogTitle>
-        <DialogDescription>{name} - click a run to see its command and output.</DialogDescription>
+        <DialogDescription>
+          {name} - the last {CRON_RUN_HISTORY_LIMIT} runs. Click one to see its command and output.
+        </DialogDescription>
       </DialogHeader>
 
       {!runs.data ? (
@@ -186,10 +209,11 @@ function CronJobHistoryDialog({ cronJobId, name, onClose }: { cronJobId: string;
                   onClick={() => setExpandedRunId(isExpanded ? null : run.id)}
                   className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left"
                 >
-                  <span className="flex items-center gap-2">
+                  <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                     <StatusBadge status={run.status} />
                     <span className="text-sm text-muted-foreground">{new Date(run.startedAt).toLocaleString()}</span>
                   </span>
+                  <RunDuration status={run.status} startedAt={run.startedAt} finishedAt={run.finishedAt} />
                 </button>
                 {isExpanded && (
                   <div className="border-t border-border px-3 py-2.5">

@@ -1,5 +1,6 @@
-import { getAuth } from "@/server/get-auth";
+import { SettingsPageHeader } from "@/components/settings-page-header";
 import { getPlatformPublicIp } from "@/server/base-url";
+import { getAuth } from "@/server/get-auth";
 import { DashboardDomainPanel } from "./dashboard-domain-panel";
 
 export default async function DashboardDomainPage() {
@@ -16,8 +17,8 @@ export default async function DashboardDomainPage() {
   }
 
   return (
-    <div>
-      <h1 className="mb-6 text-xl font-heading font-semibold">Dashboard domain</h1>
+    <div className="max-w-3xl">
+      <SettingsPageHeader title="Dashboard domain" description="The address you open this dashboard at." />
       {auth.role === "owner" ? (
         <DashboardDomainPanel publicIp={publicIp} />
       ) : (

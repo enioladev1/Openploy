@@ -15,6 +15,7 @@ import {
   countByHealth,
   describeHealth,
   formatAge,
+  formatUptime,
   healthBucket,
   sortByAttention,
 } from "@/lib/service-health";
@@ -25,13 +26,13 @@ const SERVICE_LIST_LIMIT = 12;
 
 /** What the right-hand column says for each state - how long it's been that way, where that's meaningful. */
 function stateAge(bucket: HealthBucket, changedAt: Date, now: number): string {
-  const age = formatAge(now - changedAt.getTime());
+  const elapsed = now - changedAt.getTime();
   switch (bucket) {
     case "running":
-      return `Up ${age}`;
+      return `Up ${formatUptime(elapsed)}`;
     case "failed":
     case "stopped":
-      return `${age} ago`;
+      return `${formatAge(elapsed)} ago`;
     case "deploying":
       return "In progress";
     case "idle":
