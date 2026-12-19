@@ -1,10 +1,22 @@
 import "server-only";
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { applicationServices, deploymentLogs, deployments, getOrgScopedService, services } from "@openploy/db";
 import { JOB_DEPLOY_APPLICATION, JOB_DEPLOY_COMPOSE } from "@openploy/shared";
 import { enqueueJob } from "@openploy/queue";
 import { db } from "../db";
 import { ForbiddenError, NotFoundError } from "../errors";
+
+/**
+ * A deployment as the browser may see it. envSnapshot holds the (still
+ * encrypted) variables the deployment ran with - only ever read by the agent
+ * during a rollback, so it must never ride along on a response. Every
+ * function here that returns deployment rows to a caller goes through this or
+ * leaves the column out of its query.
+ */
+export function withoutEnvSnapshot<T extends { envSnapshot?: unknown }>(row: T): Omit<T, "envSnapshot"> {
+  const { envSnapshot: _envSnapshot, ...rest } = row;
+  return rest;
+}
 
 export async function triggerWebhookDeployments(
   githubInstallationRowId: string,
@@ -68,7 +80,7 @@ export async function triggerManualDeployment(serviceId: string, userId: string,
   const existing = await db.query.deployments.findFirst({
     where: and(eq(deployments.serviceId, serviceId), eq(deployments.idempotencyKey, idempotencyKey)),
   });
-  if (existing) return existing;
+  if (existing) return withoutEnvSnapshot(existing);
 
   const [row] = await db
     .insert(deployments)
@@ -80,7 +92,7 @@ export async function triggerManualDeployment(serviceId: string, userId: string,
     deploymentId: row.id,
   });
 
-  return row;
+  return withoutEnvSnapshot(row);
 }
 
 const IN_FLIGHT_DEPLOYMENT_STATUSES = new Set<(typeof deployments.$inferSelect)["status"]>(["queued", "building", "deploying"]);
@@ -104,6 +116,9 @@ export async function isServiceDeploying(serviceId: string): Promise<boolean> {
 // Callers MUST resolve serviceId through getOrgScopedService before calling this.
 export async function listDeployments(serviceId: string) {
   return db.query.deployments.findMany({
+    columns: { envSnapshot: false },
+    // Whether a rollback to this one would bring its variables back, without sending them.
+    extras: { hasSavedVariables: sql<boolean>`${deployments.envSnapshot} is not null`.as("has_saved_variables") },
     where: eq(deployments.serviceId, serviceId),
     orderBy: [desc(deployments.createdAt)],
     limit: 50,
@@ -112,6 +127,7 @@ export async function listDeployments(serviceId: string) {
 
 export async function getDeployment(serviceId: string, deploymentId: string) {
   const deployment = await db.query.deployments.findFirst({
+    columns: { envSnapshot: false },
     where: and(eq(deployments.id, deploymentId), eq(deployments.serviceId, serviceId)),
   });
   if (!deployment) throw new NotFoundError("Deployment not found");
@@ -147,7 +163,7 @@ export async function cancelDeployment(serviceId: string, deploymentId: string) 
     )
     .returning();
   if (!updated) throw new ForbiddenError("This deployment just finished - it can no longer be canceled");
-  return updated;
+  return withoutEnvSnapshot(updated);
 }
 
 /** IDOR check for the SSE route, which only has a deploymentId in the URL (no serviceId to scope through). */

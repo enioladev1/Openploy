@@ -5,6 +5,7 @@ import { z } from "zod";
 // job names and payload shapes here means both sides import the same contract.
 
 export const JOB_DEPLOY_APPLICATION = "deploy-application";
+export const JOB_ROLLBACK_APPLICATION = "rollback-application";
 export const JOB_PROVISION_DATABASE = "provision-database";
 export const JOB_DEPLOY_COMPOSE = "deploy-compose";
 export const JOB_JOIN_SERVER = "join-server";
@@ -31,6 +32,12 @@ export const JOB_RUN_AUTO_PRUNE = "run-auto-prune";
 
 export const deployApplicationJobSchema = z.object({ deploymentId: z.string().uuid() });
 export type DeployApplicationJob = z.infer<typeof deployApplicationJobSchema>;
+
+// The deployment row (status "queued", triggeredBy "rollback") already says
+// which earlier deployment to restore - the payload carries only its id, and
+// the agent re-checks everything else against the database.
+export const rollbackApplicationJobSchema = z.object({ deploymentId: z.string().uuid() });
+export type RollbackApplicationJob = z.infer<typeof rollbackApplicationJobSchema>;
 
 export const provisionDatabaseJobSchema = z.object({ serviceId: z.string().uuid(), deploymentId: z.string().uuid() });
 export type ProvisionDatabaseJob = z.infer<typeof provisionDatabaseJobSchema>;

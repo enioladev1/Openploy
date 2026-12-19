@@ -33,7 +33,7 @@ vi.mock("@openploy/db", () => ({
   secrets: { id: "id-col" },
 }));
 
-const { loadDecryptedEnvVars } = await import("./env-vars");
+const { loadDecryptedEnvVars, loadEnvVarsFromSnapshot } = await import("./env-vars");
 
 const dbServiceId = "018e5a3e-0000-7000-8000-0000000000b1";
 
@@ -106,5 +106,61 @@ describe("loadDecryptedEnvVars", () => {
     ];
 
     await expect(loadDecryptedEnvVars("app-service-1")).rejects.toThrow(/not found/);
+  });
+});
+
+describe("runtime snapshot", () => {
+  beforeEach(() => {
+    state.envVarRows = [];
+    state.databaseServiceRow = {
+      serviceId: dbServiceId,
+      engine: "postgres",
+      internalHost: "db-abc123",
+      internalPort: 5432,
+      databaseName: "app",
+      username: "app_user",
+      credentialsSecretId: "secret-1",
+    };
+    state.secretRow = { cipherText: "s3cr3t-p4ss" };
+  });
+
+  it("keeps runtime variables as ciphertext - never a plain value - and leaves build variables out", async () => {
+    const encrypted = JSON.stringify({ cipherText: "opaque-ciphertext" });
+    state.envVarRows = [
+      { key: "API_KEY", valueEncrypted: encrypted, isSecret: true, scope: "runtime", referencesServiceId: null, referencesField: null },
+      { key: "NPM_TOKEN", valueEncrypted: encrypted, isSecret: true, scope: "build", referencesServiceId: null, referencesField: null },
+      { key: "DB_HOST", valueEncrypted: null, isSecret: true, scope: "runtime", referencesServiceId: dbServiceId, referencesField: "host" },
+    ];
+
+    const result = await loadDecryptedEnvVars("app-service-1");
+
+    expect(result.runtimeSnapshot).toEqual([
+      { key: "API_KEY", isSecret: true, valueEncrypted: encrypted, referencesServiceId: null, referencesField: null },
+      { key: "DB_HOST", isSecret: true, valueEncrypted: null, referencesServiceId: dbServiceId, referencesField: "host" },
+    ]);
+    // The test's fake decrypt turns "opaque-ciphertext" into "decrypted(opaque-ciphertext)":
+    // that plain form must reach the running service but never the stored snapshot.
+    expect(result.runtime.API_KEY).toBe("decrypted(opaque-ciphertext)");
+    expect(JSON.stringify(result.runtimeSnapshot)).not.toContain("decrypted(");
+  });
+
+  it("restores a snapshot, looking linked values up again and flagging secrets for redaction", async () => {
+    const result = await loadEnvVarsFromSnapshot([
+      { key: "PORT", isSecret: false, valueEncrypted: JSON.stringify({ cipherText: "3000" }), referencesServiceId: null, referencesField: null },
+      { key: "TOKEN", isSecret: true, valueEncrypted: JSON.stringify({ cipherText: "abc" }), referencesServiceId: null, referencesField: null },
+      { key: "DB_HOST", isSecret: true, valueEncrypted: null, referencesServiceId: dbServiceId, referencesField: "host" },
+    ]);
+
+    expect(result.runtime).toEqual({ PORT: "decrypted(3000)", TOKEN: "decrypted(abc)", DB_HOST: "db-abc123" });
+    expect(result.secretValues).toEqual(["decrypted(abc)", "db-abc123"]);
+  });
+
+  it("fails clearly when a snapshot links to a database that no longer exists", async () => {
+    state.databaseServiceRow = undefined;
+    await expect(
+      loadEnvVarsFromSnapshot([
+        { key: "DB_HOST", isSecret: true, valueEncrypted: null, referencesServiceId: dbServiceId, referencesField: "host" },
+      ]),
+    ).rejects.toThrow(/not found/);
   });
 });

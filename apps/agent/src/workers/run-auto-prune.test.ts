@@ -35,14 +35,19 @@ vi.mock("@openploy/docker", () => ({
     if (state.failContainers) throw new Error("docker unreachable");
     return { reclaimedBytes: 0, count: 0 };
   }),
-  pruneUnusedImages: vi.fn(async (options: unknown) => {
-    state.calls.push(`images ${JSON.stringify(options)}`);
+  pruneUnusedImages: vi.fn(async (options: { keepTags?: Set<string> }) => {
+    // A Set doesn't serialize, so show the kept tags as a list.
+    state.calls.push(`images ${JSON.stringify({ ...options, keepTags: [...(options.keepTags ?? [])] })}`);
     return { reclaimedBytes: 0, count: 0 };
   }),
   pruneBuildCache: vi.fn(async () => {
     state.calls.push("buildCache");
     return { reclaimedBytes: 0 };
   }),
+}));
+
+vi.mock("../rollback-images", () => ({
+  getRollbackKeepTags: vi.fn(async () => new Set(["app-1:dep-2"])),
 }));
 
 vi.mock("./check-disk-usage", () => ({
@@ -77,7 +82,7 @@ describe("processRunAutoPruneJob", () => {
 
     expect(state.calls).toEqual([
       'containers {"olderThanSeconds":3600}',
-      'images {"includeTagged":true,"minAgeSeconds":3600}',
+      'images {"includeTagged":true,"minAgeSeconds":3600,"keepTags":["app-1:dep-2"]}',
       "buildCache",
       "snapshot",
     ]);
@@ -88,7 +93,7 @@ describe("processRunAutoPruneJob", () => {
 
     await processRunAutoPruneJob();
 
-    expect(state.calls).toEqual(['images {"includeTagged":true,"minAgeSeconds":3600}', "snapshot"]);
+    expect(state.calls).toEqual(['images {"includeTagged":true,"minAgeSeconds":3600,"keepTags":["app-1:dep-2"]}', "snapshot"]);
   });
 
   it("records what was freed (volumes excluded) and that it succeeded", async () => {

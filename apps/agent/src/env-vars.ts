@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { decryptSecret } from "@openploy/crypto";
 import { databaseServices, environmentVariables, secrets } from "@openploy/db";
-import { buildDatabaseConnectionString, type EnvVarReferenceField } from "@openploy/shared";
+import { buildDatabaseConnectionString, type EnvSnapshotEntry, type EnvVarReferenceField } from "@openploy/shared";
 import { db } from "./db";
 
 /**
@@ -40,6 +40,43 @@ export interface ServiceEnvVars {
    * build logs as a result. Non-secret values are meant to be visible.
    */
   secretValues: string[];
+  /**
+   * The runtime variables exactly as they were read for this call, still
+   * encrypted - stored on the deployment so a rollback can restore them. Built
+   * from the same rows as `runtime`, so it can't differ from what actually ran.
+   */
+  runtimeSnapshot: EnvSnapshotEntry[];
+}
+
+/** Turns one stored variable (a ciphertext, or a link to a database) into its plain value. */
+async function resolveStoredValue(entry: {
+  valueEncrypted: string | null;
+  referencesServiceId: string | null;
+  referencesField: EnvVarReferenceField | null;
+}): Promise<string> {
+  if (entry.referencesServiceId && entry.referencesField) {
+    return resolveLinkedValue(entry.referencesServiceId, entry.referencesField);
+  }
+  return decryptSecret(JSON.parse(entry.valueEncrypted!));
+}
+
+/**
+ * The runtime variables a deployment ran with, decrypted for a rollback. Links
+ * to a database are looked up again (live credentials, not the ones from back
+ * then - see envSnapshotEntrySchema), so this throws if that database is gone.
+ * Callers pass entries already validated against envSnapshotSchema.
+ */
+export async function loadEnvVarsFromSnapshot(
+  entries: readonly EnvSnapshotEntry[],
+): Promise<{ runtime: Record<string, string>; secretValues: string[] }> {
+  const runtime: Record<string, string> = {};
+  const secretValues: string[] = [];
+  for (const entry of entries) {
+    const value = await resolveStoredValue(entry);
+    if (entry.isSecret || entry.referencesServiceId) secretValues.push(value);
+    runtime[entry.key] = value;
+  }
+  return { runtime, secretValues };
 }
 
 export async function loadDecryptedEnvVars(serviceId: string): Promise<ServiceEnvVars> {
@@ -50,18 +87,26 @@ export async function loadDecryptedEnvVars(serviceId: string): Promise<ServiceEn
   const build: Record<string, string> = {};
   const runtime: Record<string, string> = {};
   const secretValues: string[] = [];
+  const runtimeSnapshot: EnvSnapshotEntry[] = [];
 
   for (const row of rows) {
-    const value =
-      row.referencesServiceId && row.referencesField
-        ? await resolveLinkedValue(row.referencesServiceId, row.referencesField)
-        : decryptSecret(JSON.parse(row.valueEncrypted!));
+    const value = await resolveStoredValue(row);
     // Linked values always redacted regardless of isSecret - there's no UI
     // toggle for it, a link is always assumed to expose real credentials.
     if (row.isSecret || row.referencesServiceId) secretValues.push(value);
-    if (row.scope === "build") build[row.key] = value;
-    else runtime[row.key] = value;
+    if (row.scope === "build") {
+      build[row.key] = value;
+    } else {
+      runtime[row.key] = value;
+      runtimeSnapshot.push({
+        key: row.key,
+        isSecret: row.isSecret,
+        valueEncrypted: row.valueEncrypted,
+        referencesServiceId: row.referencesServiceId,
+        referencesField: row.referencesField,
+      });
+    }
   }
 
-  return { build, runtime, secretValues };
+  return { build, runtime, secretValues, runtimeSnapshot };
 }

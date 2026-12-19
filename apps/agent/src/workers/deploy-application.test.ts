@@ -44,7 +44,7 @@ vi.mock("@openploy/db", () => ({
 }));
 
 vi.mock("../env-vars", () => ({
-  loadDecryptedEnvVars: vi.fn(async () => ({ build: {}, runtime: {}, secretValues: [] })),
+  loadDecryptedEnvVars: vi.fn(async () => ({ build: {}, runtime: {}, secretValues: [], runtimeSnapshot: [] })),
 }));
 vi.mock("../github-token", () => ({ getInstallationTokenForRow: vi.fn(async () => "token") }));
 vi.mock("../log-writer", () => ({

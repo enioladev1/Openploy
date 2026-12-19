@@ -2,8 +2,9 @@ import "server-only";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { getOrgScopedService } from "@openploy/db";
-import { triggerDeploymentInputSchema } from "@openploy/shared";
+import { rollbackDeploymentInputSchema, triggerDeploymentInputSchema } from "@openploy/shared";
 import { cancelDeployment, getDeployment, listDeployments, triggerManualDeployment } from "../../services/deployment-service";
+import { getRollbackTargetImages, requestRollback } from "../../services/rollback-service";
 import { db } from "../../db";
 import { protectedProcedure, router, writeProcedure } from "../trpc";
 
@@ -17,8 +18,14 @@ export const deploymentsRouter = router({
   list: protectedProcedure
     .input(z.object({ serviceId: z.string().uuid() }))
     .query(async ({ ctx, input }) => {
-      await requireOrgScopedService(ctx.auth.organizationId, input.serviceId);
-      return listDeployments(input.serviceId);
+      const service = await requireOrgScopedService(ctx.auth.organizationId, input.serviceId);
+      const [rows, rollbackImages] = await Promise.all([listDeployments(input.serviceId), getRollbackTargetImages(service)]);
+      return rows.map((row) => ({
+        ...row,
+        isCurrent: row.id === service.currentDeploymentId,
+        // Any version whose image is one of the app's kept earlier versions (see rollback-service.ts).
+        canRollback: row.status === "success" && row.imageTag !== null && rollbackImages.has(row.imageTag),
+      }));
     }),
 
   get: protectedProcedure
@@ -31,6 +38,11 @@ export const deploymentsRouter = router({
   trigger: writeProcedure.input(triggerDeploymentInputSchema).mutation(async ({ ctx, input }) => {
     await requireOrgScopedService(ctx.auth.organizationId, input.serviceId);
     return triggerManualDeployment(input.serviceId, ctx.auth.userId, input.idempotencyKey);
+  }),
+
+  rollback: writeProcedure.input(rollbackDeploymentInputSchema).mutation(async ({ ctx, input }) => {
+    const service = await requireOrgScopedService(ctx.auth.organizationId, input.serviceId);
+    return requestRollback(ctx.auth.organizationId, service, ctx.auth.userId, input.deploymentId, input.idempotencyKey);
   }),
 
   cancel: writeProcedure

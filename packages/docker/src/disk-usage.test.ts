@@ -101,6 +101,17 @@ describe("pruneUnusedImages", () => {
     expect(state.removed).toEqual(["sha256:old"]);
   });
 
+  it("keeps the images an app can still be rolled back to, and removes other old versions", async () => {
+    state.images = [
+      image({ Id: "sha256:rollback-target", RepoTags: ["app-1:dep-2"] }),
+      image({ Id: "sha256:too-old", RepoTags: ["app-1:dep-0"] }),
+    ];
+
+    await pruneUnusedImages({ includeTagged: true, keepTags: new Set(["app-1:dep-2"]) });
+
+    expect(state.removed).toEqual(["sha256:too-old"]);
+  });
+
   it("never removes an image that has a container, running or stopped", async () => {
     state.images = [image({ Id: "sha256:in-use", Containers: 2 }), image({ Id: "sha256:unknown", Containers: -1 })];
 

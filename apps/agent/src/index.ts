@@ -15,6 +15,7 @@ import {
   JOB_PRUNE_DOCKER_RESOURCES,
   JOB_RUN_AUTO_PRUNE,
   JOB_RELOAD_SERVICE,
+  JOB_ROLLBACK_APPLICATION,
   JOB_REMOVE_DOMAIN_CONFIG,
   JOB_REMOVE_ORPHANED_VOLUME,
   JOB_REMOVE_SERVICE,
@@ -35,6 +36,7 @@ import {
   provisionDatabaseJobSchema,
   pruneDockerResourcesJobSchema,
   reloadServiceJobSchema,
+  rollbackApplicationJobSchema,
   removeDomainConfigJobSchema,
   removeOrphanedVolumeJobSchema,
   removeServiceJobSchema,
@@ -62,6 +64,7 @@ import { processPerformPlatformUpdateJob } from "./workers/perform-platform-upda
 import { processPruneDockerResourcesJob } from "./workers/prune-docker-resources";
 import { processRunAutoPruneJob } from "./workers/run-auto-prune";
 import { processReloadServiceJob } from "./workers/reload-service";
+import { processRollbackApplicationJob } from "./workers/rollback-application";
 import { processRemoveDomainConfigJob } from "./workers/remove-domain-config";
 import { processRemoveOrphanedVolumeJob } from "./workers/remove-orphaned-volume";
 import { processRemoveServiceJob } from "./workers/remove-service";
@@ -103,6 +106,16 @@ async function main() {
     JOB_DEPLOY_APPLICATION,
     async (data: unknown) => {
       await processDeployApplicationJob(deployApplicationJobSchema.parse(data));
+    },
+    { expireInHours: 4 },
+  );
+
+  // A rollback only pulls an existing image, so it's much shorter than a build,
+  // but the same long expiry keeps a slow pull from being redelivered mid-run.
+  await registerJobWorker(
+    JOB_ROLLBACK_APPLICATION,
+    async (data: unknown) => {
+      await processRollbackApplicationJob(rollbackApplicationJobSchema.parse(data));
     },
     { expireInHours: 4 },
   );

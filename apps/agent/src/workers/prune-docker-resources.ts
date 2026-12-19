@@ -1,5 +1,6 @@
 import { pruneBuildCache, pruneStoppedContainers, pruneUnusedImages } from "@openploy/docker";
 import type { PruneDockerResourcesJob } from "@openploy/shared";
+import { getRollbackKeepTags } from "../rollback-images";
 import { processCheckDiskUsageJob } from "./check-disk-usage";
 
 /**
@@ -16,7 +17,12 @@ export async function processPruneDockerResourcesJob(job: PruneDockerResourcesJo
   if (job.target === "containers") {
     await pruneStoppedContainers();
   } else if (job.target === "images") {
-    await pruneUnusedImages({ includeTagged: job.allImages });
+    // Old deployment images are only removed when asked for ("allImages"), and
+    // even then the versions an app can still be rolled back to are kept.
+    await pruneUnusedImages({
+      includeTagged: job.allImages,
+      ...(job.allImages ? { keepTags: await getRollbackKeepTags() } : {}),
+    });
   } else {
     await pruneBuildCache();
   }

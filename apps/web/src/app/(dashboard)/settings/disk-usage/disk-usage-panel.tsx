@@ -16,6 +16,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { Spinner } from "@/components/ui/spinner";
 import { AutoCleanupCard } from "./auto-cleanup-card";
+import { RollbackRetentionCard } from "./rollback-retention-card";
 import { formatBytes } from "@/lib/format-bytes";
 import { formatRelativeTime } from "@/lib/format-relative-time";
 import { cn } from "@/lib/utils";
@@ -217,6 +218,7 @@ export function DiskUsagePanel() {
           </CardContent>
         </Card>
         <AutoCleanupCard />
+        <RollbackRetentionCard />
         </>
       ) : (
         <>
@@ -281,6 +283,8 @@ export function DiskUsagePanel() {
           </div>
 
           <AutoCleanupCard />
+
+          <RollbackRetentionCard />
 
           <Card>
             <CardHeader>

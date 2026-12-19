@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { autoPruneSettingsInputSchema } from "@openploy/shared";
+import { autoPruneSettingsInputSchema, rollbackRetentionInputSchema } from "@openploy/shared";
 import {
   getAutoPruneSettings,
   getLatestDiskUsageSnapshot,
@@ -10,6 +10,7 @@ import {
   requestRemoveOrphanedVolume,
   updateAutoPruneSettings,
 } from "../../services/disk-usage-service";
+import { getRollbackRetention, updateRollbackRetention } from "../../services/rollback-service";
 import { ownerProcedure, router } from "../trpc";
 
 // Owner-gated throughout: this is a host-level resource (Docker itself, not
@@ -49,6 +50,13 @@ export const diskUsageRouter = router({
 
   runAutoPruneNow: ownerProcedure.mutation(async () => {
     await requestAutoPruneNow();
+    return { success: true };
+  }),
+
+  getRollbackRetention: ownerProcedure.query(() => getRollbackRetention()),
+
+  setRollbackRetention: ownerProcedure.input(rollbackRetentionInputSchema).mutation(async ({ ctx, input }) => {
+    await updateRollbackRetention(ctx.auth.organizationId, ctx.auth.userId, input);
     return { success: true };
   }),
 

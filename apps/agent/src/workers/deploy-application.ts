@@ -166,7 +166,12 @@ export async function processDeployApplicationJob(job: DeployApplicationJob): Pr
     // still stop the deploy before it starts actually touching the running container.
     if (await isDeploymentCanceled(deployment.id)) throw new Error("Canceled");
 
-    await db.update(deployments).set({ status: "deploying", imageTag }).where(eq(deployments.id, deployment.id));
+    // The snapshot is what lets a rollback to this deployment bring back the
+    // variables it ran with, not just its code. It stays encrypted.
+    await db
+      .update(deployments)
+      .set({ status: "deploying", imageTag, envSnapshot: envVars.runtimeSnapshot })
+      .where(eq(deployments.id, deployment.id));
 
     const serviceName = `app-${deployment.serviceId}`;
     await createOrUpdateService(

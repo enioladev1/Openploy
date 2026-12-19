@@ -141,11 +141,14 @@ const MAX_IMAGE_PRUNE_PASSES = 5;
  * just built or pulled for a deploy still in flight isn't removed before
  * its service is pointed at it.
  *
+ * `keepTags` are image tags to leave alone even though nothing runs them -
+ * the earlier versions an app can still be rolled back to.
+ *
  * Done in passes: removing a child image is what frees its parent layers.
  * reclaimedBytes is an estimate from the removed images' unshared size.
  */
 export async function pruneUnusedImages(
-  options: { includeTagged?: boolean; minAgeSeconds?: number } = {},
+  options: { includeTagged?: boolean; minAgeSeconds?: number; keepTags?: ReadonlySet<string> } = {},
 ): Promise<PruneResult> {
   const docker = getDockerClient();
   const protectedIds = await getServiceReferencedImageIds();
@@ -164,6 +167,8 @@ export async function pruneUnusedImages(
 
       const tags = (image.RepoTags ?? []).filter((tag) => tag !== "<none>:<none>");
       if (tags.length > 0 && !options.includeTagged) continue;
+      // One kept tag keeps the whole image: removing the others would still leave it, but a partial untag is pointless.
+      if (options.keepTags && tags.some((tag) => options.keepTags!.has(tag))) continue;
 
       try {
         // Removing every tag deletes the image; an untagged one is removed by ID.

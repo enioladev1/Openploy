@@ -1,4 +1,4 @@
-import { bigint, boolean, pgEnum, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
+import { bigint, boolean, integer, pgEnum, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
 import { id, timestamps } from "../columns";
 import { certificates } from "./config";
 
@@ -72,5 +72,10 @@ export const platformSettings = pgTable("platform_settings", {
   autoPruneLastStatus: varchar("auto_prune_last_status", { length: 20 }).$type<"success" | "failed">(),
   autoPruneLastReclaimedBytes: bigint("auto_prune_last_reclaimed_bytes", { mode: "number" }),
   autoPruneLastError: text("auto_prune_last_error"),
+  // How far back an application can be rolled back: the newest N earlier
+  // versions, no older than N days. The image cleanup keeps exactly these
+  // images and removes the rest (0 versions = rollback off).
+  rollbackKeepVersions: integer("rollback_keep_versions").notNull().default(3),
+  rollbackKeepDays: integer("rollback_keep_days").notNull().default(14),
   ...timestamps(),
 });

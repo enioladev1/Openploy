@@ -1,4 +1,4 @@
-import { bigint, boolean, index, pgEnum, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
+import { bigint, boolean, index, jsonb, pgEnum, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
 import { id, timestamps } from "../columns";
 import { organizations } from "./orgs";
 import { services } from "./services";
@@ -68,6 +68,14 @@ export const deployments = pgTable(
     commitAuthor: varchar("commit_author", { length: 200 }),
     imageTag: varchar("image_tag", { length: 500 }),
     failureReason: text("failure_reason"),
+    // The runtime variables this deployment ran with, still encrypted (an array
+    // of EnvSnapshotEntry, see packages/shared's rollback.ts), so rolling back
+    // can restore them. Never sent to the browser - deployments are read with
+    // this column left out.
+    envSnapshot: jsonb("env_snapshot"),
+    // Set on a rollback: the earlier deployment whose image and variables this
+    // one restores. No foreign key (a self-reference), and it may outlive the row.
+    rollbackOfDeploymentId: uuid("rollback_of_deployment_id"),
     startedAt: timestamp("started_at", { withTimezone: true }),
     finishedAt: timestamp("finished_at", { withTimezone: true }),
     ...timestamps(),

@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { platformSettings } from "@openploy/db";
 import { getDiskUsage, pruneBuildCache, pruneStoppedContainers, pruneUnusedImages, type DiskUsageSummary } from "@openploy/docker";
 import { db } from "../db";
+import { getRollbackKeepTags } from "../rollback-images";
 import { processCheckDiskUsageJob } from "./check-disk-usage";
 
 /**
@@ -22,7 +23,8 @@ function reclaimableTotal(summary: DiskUsageSummary): number {
  * The scheduled (or "Clean now") cleanup. What it removes is exactly what the
  * disk usage page's Prune buttons remove, with the safeguards in
  * packages/docker: stopped containers, images no container or service still
- * needs (a service you stopped keeps its image), and unused build cache.
+ * needs (a service you stopped keeps its image; an app keeps the earlier
+ * versions it can be rolled back to), and unused build cache.
  * Volumes are never touched.
  *
  * Steps run independently - one failing doesn't skip the rest - and the
@@ -37,7 +39,13 @@ export async function processRunAutoPruneJob(): Promise<void> {
 
   const steps: Array<[string, boolean, () => Promise<unknown>]> = [
     ["containers", settings.autoPruneContainers, () => pruneStoppedContainers({ olderThanSeconds: RECENT_GRACE_SECONDS })],
-    ["images", settings.autoPruneImages, () => pruneUnusedImages({ includeTagged: true, minAgeSeconds: RECENT_GRACE_SECONDS })],
+    [
+      "images",
+      settings.autoPruneImages,
+      // Older versions an app can still be rolled back to stay; everything else old goes.
+      async () =>
+        pruneUnusedImages({ includeTagged: true, minAgeSeconds: RECENT_GRACE_SECONDS, keepTags: await getRollbackKeepTags() }),
+    ],
     ["build cache", settings.autoPruneBuildCache, () => pruneBuildCache()],
   ];
   for (const [label, enabled, run] of steps) {

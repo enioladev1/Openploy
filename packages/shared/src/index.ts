@@ -9,6 +9,7 @@ export * from "./jobs";
 export * from "./notifications";
 export * from "./platform";
 export * from "./projects";
+export * from "./rollback";
 export * from "./templates";
 export * from "./services";
 export * from "./users";

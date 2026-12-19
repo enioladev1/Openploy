@@ -239,6 +239,13 @@
       "when": 1797679726835,
       "tag": "0033_auto_prune_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797691163796,
+      "tag": "0034_deployment_rollback",
+      "breakpoints": true
     }
   ]
 }
