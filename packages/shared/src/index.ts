@@ -14,3 +14,4 @@ export * from "./rollback";
 export * from "./templates";
 export * from "./services";
 export * from "./users";
+export * from "./analytics";

@@ -6,6 +6,7 @@ import { backupsRouter } from "./backups";
 import { cronJobsRouter } from "./cron-jobs";
 import { databaseBackupsRouter } from "./database-backups";
 import { deploymentsRouter } from "./deployments";
+import { analyticsRouter } from "./analytics";
 import { diskUsageRouter } from "./disk-usage";
 import { domainsRouter } from "./domains";
 import { envVarsRouter } from "./env-vars";
@@ -28,6 +29,7 @@ export const appRouter = router({
   services: servicesRouter,
   templates: templatesRouter,
   envVars: envVarsRouter,
+  analytics: analyticsRouter,
   environments: environmentsRouter,
   domains: domainsRouter,
   deployments: deploymentsRouter,

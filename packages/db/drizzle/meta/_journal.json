@@ -260,6 +260,13 @@
       "when": 1797695808896,
       "tag": "0036_project_environments",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797700919242,
+      "tag": "0037_web_analytics",
+      "breakpoints": true
     }
   ]
 }

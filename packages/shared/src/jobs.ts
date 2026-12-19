@@ -30,6 +30,10 @@ export const JOB_DISPATCH_NOTIFICATION = "dispatch-notification";
 export const JOB_SET_ACME_EMAIL = "set-acme-email";
 export const JOB_CHECK_AUTO_PRUNE = "check-auto-prune";
 export const JOB_RUN_AUTO_PRUNE = "run-auto-prune";
+// Every minute: reads the new lines of Traefik's access log into analytics.
+export const JOB_PROCESS_ANALYTICS = "process-analytics";
+// Rewrites Traefik's static config to match the analytics setting, then restarts Traefik.
+export const JOB_APPLY_ANALYTICS_CONFIG = "apply-analytics-config";
 
 export const deployApplicationJobSchema = z.object({ deploymentId: z.string().uuid() });
 export type DeployApplicationJob = z.infer<typeof deployApplicationJobSchema>;

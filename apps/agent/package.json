@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@openploy/analytics": "workspace:*",
     "@openploy/compose": "workspace:*",
     "@openploy/crypto": "workspace:*",
     "@openploy/db": "workspace:*",

@@ -1,6 +1,8 @@
 import {
   JOB_CHECK_CERTIFICATE_STATUS,
+  JOB_APPLY_ANALYTICS_CONFIG,
   JOB_CHECK_AUTO_PRUNE,
+  JOB_PROCESS_ANALYTICS,
   JOB_CHECK_DISK_USAGE,
   JOB_CHECK_DUE_BACKUPS,
   JOB_CHECK_DUE_CRON_JOBS,
@@ -51,6 +53,8 @@ import {
 } from "@openploy/shared";
 import { registerJobWorker, scheduleJob } from "@openploy/queue";
 import { processCheckCertificateStatusJob } from "./workers/check-certificate-status";
+import { processApplyAnalyticsConfigJob } from "./workers/apply-analytics-config";
+import { processAnalyticsJob } from "./workers/process-analytics";
 import { processCheckAutoPruneJob } from "./workers/check-auto-prune";
 import { processCheckDiskUsageJob } from "./workers/check-disk-usage";
 import { processCheckDueBackupsJob } from "./workers/check-due-backups";
@@ -191,6 +195,14 @@ async function main() {
     await processCheckAutoPruneJob();
   });
 
+  await registerJobWorker(JOB_PROCESS_ANALYTICS, async () => {
+    await processAnalyticsJob();
+  });
+
+  await registerJobWorker(JOB_APPLY_ANALYTICS_CONFIG, async () => {
+    await processApplyAnalyticsConfigJob();
+  });
+
   // Pruning a few GB of build cache and images can outlive pg-boss's
   // 15-minute default on a slow disk, same as the deploy and backup jobs.
   await registerJobWorker(
@@ -267,6 +279,10 @@ async function main() {
   // Every minute, like the cron-job tick: the saved cleanup schedule can be
   // any hour:minute, so the tick has to be at least that fine.
   await scheduleJob(JOB_CHECK_AUTO_PRUNE, "* * * * *");
+
+  // Every minute: reads the new web-analytics lines from Traefik's access log
+  // (does nothing unless an owner switched analytics on).
+  await scheduleJob(JOB_PROCESS_ANALYTICS, "* * * * *");
 
   // Hourly - a cheap manifest HEAD, no image pull.
   await scheduleJob(JOB_CHECK_PLATFORM_UPDATE, "0 * * * *");

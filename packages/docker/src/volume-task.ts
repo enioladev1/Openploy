@@ -57,3 +57,32 @@ export async function rewriteTraefikStaticConfig(
     await container.remove().catch(() => undefined);
   }
 }
+
+/**
+ * Rewrites Traefik's static config file and nothing else - the stored ACME
+ * account and every issued certificate stay as they are (unlike
+ * rewriteTraefikStaticConfig, which exists to replace the ACME account).
+ * For changes that have nothing to do with certificates, like turning the
+ * access log on for web analytics.
+ */
+export async function writeTraefikStaticConfig(staticVolumeName: string, traefikYmlContent: string): Promise<void> {
+  const docker = getDockerClient();
+  await pullImageWithProgress(HELPER_IMAGE, () => {});
+
+  const container = await docker.createContainer({
+    Image: HELPER_IMAGE,
+    Env: [`TRAEFIK_YML=${traefikYmlContent}`],
+    Cmd: ["sh", "-c", 'printf "%s" "$TRAEFIK_YML" > /etc/traefik/traefik.yml'],
+    HostConfig: {
+      Mounts: [{ Type: mountType(staticVolumeName), Source: staticVolumeName, Target: "/etc/traefik" }],
+    },
+  });
+
+  try {
+    await container.start();
+    const result = (await container.wait()) as { StatusCode: number };
+    if (result.StatusCode !== 0) throw new Error(`Failed to write Traefik static config (exit ${result.StatusCode})`);
+  } finally {
+    await container.remove().catch(() => undefined);
+  }
+}

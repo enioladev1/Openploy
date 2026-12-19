@@ -77,5 +77,17 @@ export const platformSettings = pgTable("platform_settings", {
   // images and removes the rest (0 versions = rollback off).
   rollbackKeepVersions: integer("rollback_keep_versions").notNull().default(3),
   rollbackKeepDays: integer("rollback_keep_days").notNull().default(14),
+  // Web analytics (apps/agent's process-analytics-logs worker). Off by
+  // default: turning it on adds an access log to Traefik's static config and
+  // restarts Traefik, so it's an explicit owner decision, never a side effect
+  // of an update.
+  analyticsEnabled: boolean("analytics_enabled").notNull().default(false),
+  analyticsRetentionDays: integer("analytics_retention_days").notNull().default(90),
+  // Where the worker stopped reading Traefik's log (the RFC 3339 timestamp
+  // Docker put on the last line it processed). Null = start from now.
+  analyticsLogCursor: varchar("analytics_log_cursor", { length: 40 }),
+  analyticsLastRunAt: timestamp("analytics_last_run_at", { withTimezone: true }),
+  analyticsLastPrunedAt: timestamp("analytics_last_pruned_at", { withTimezone: true }),
+  analyticsLastError: text("analytics_last_error"),
   ...timestamps(),
 });

@@ -14,3 +14,4 @@ export * from "./cron-jobs";
 export * from "./notifications";
 export * from "./ai-providers";
 export * from "./avatars";
+export * from "./analytics";

@@ -144,6 +144,31 @@ export async function restartService(name: string): Promise<void> {
   } as never);
 }
 
+/**
+ * Caps how much log a service keeps on disk (json-file driver, N files of at
+ * most `maxSizeMb` each) and restarts it so the new setting takes effect.
+ * Traefik's access log goes to its container log, so without a cap a busy
+ * site's traffic would fill the disk.
+ */
+export async function setServiceLogRotation(name: string, options: { maxSizeMb: number; maxFiles: number }): Promise<void> {
+  const existing = await findServiceByName(name);
+  if (!existing?.ID) return;
+  const service = getDockerClient().getService(existing.ID);
+  const current = await service.inspect();
+  await service.update({
+    ...current.Spec,
+    TaskTemplate: {
+      ...current.Spec.TaskTemplate,
+      LogDriver: {
+        Name: "json-file",
+        Options: { "max-size": `${options.maxSizeMb}m`, "max-file": String(options.maxFiles) },
+      },
+      ForceUpdate: (current.Spec.TaskTemplate.ForceUpdate ?? 0) + 1,
+    },
+    version: current.Version.Index,
+  } as never);
+}
+
 /** Scales a service's replica count - 0 to stop it (route/port stays configured, no running task), back to N to bring it up again. */
 export async function scaleService(name: string, replicas: number): Promise<void> {
   const existing = await findServiceByName(name);

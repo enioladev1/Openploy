@@ -7,6 +7,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Activity03Icon,
   AiBrain01Icon,
+  ChartLineData01Icon,
   DatabaseBackupIcon,
   Folder02Icon,
   GithubIcon,
@@ -52,6 +53,7 @@ const NAV_LINKS = [
   { href: "/settings/backups", label: "Backups", icon: DatabaseBackupIcon },
   { href: "/settings/notifications", label: "Notifications", icon: Notification03Icon },
   { href: "/settings/ai-providers", label: "AI providers", icon: AiBrain01Icon },
+  { href: "/settings/analytics", label: "Web analytics", icon: ChartLineData01Icon },
   { href: "/settings/disk-usage", label: "Disk usage", icon: HardDriveIcon },
   { href: "/settings/dashboard-domain", label: "Dashboard domain", icon: GlobeIcon },
   { href: "/settings/audit-log", label: "Audit log", icon: HistoryIcon },
